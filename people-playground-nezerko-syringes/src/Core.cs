@@ -11,24 +11,38 @@ namespace Mod
     public class Mod
     {
         public const string CategoryName = "Nezerko Syringes";
+        public const string PermanentCategoryName = "Nezerko Permanent";
 
         public static void Main()
         {
-            // Собственная категория мода (приём из генератора PPG-Mod-Creator, см. README).
-            // Если создать её не удалось — шприцы остаются в стандартной категории Chemistry, мод продолжает работать.
+            // Собственные категории мода (приём из генератора PPG-Mod-Creator, см. README).
+            // Если создать категорию не удалось — шприцы остаются в стандартной категории Chemistry, мод продолжает работать.
+            Category timed = MakeCategory(CategoryName, "180 шприцов nezerko: временные эффекты — лечение, регенерация, баффы силы и не только.");
+            Category permanent = MakeCategory(PermanentCategoryName, "180 постоянных вариантов шприцов nezerko: эффект без таймера. Повторный укол позже 5 секунд снимает эффект.");
+
+            RegisterAll(Catalog.All, timed, "", "syringe_");
+            RegisterAll(Fx.MakePermanentCatalog(Catalog.All), permanent, "P", "perm_");
+        }
+
+        private static Category MakeCategory(string name, string description)
+        {
             Category category = null;
             try
             {
-                CategoryBuilder.Create(CategoryName, "180 шприцов nezerko: лечение, регенерация, баффы силы и не только.", ModAPI.LoadSprite("thumbnail.png"));
-                category = ModAPI.FindCategory(CategoryName);
+                CategoryBuilder.Create(name, description, ModAPI.LoadSprite("thumbnail.png"));
+                category = ModAPI.FindCategory(name);
             }
             catch (Exception e)
             {
-                Debug.Log("[Nezerko] не удалось создать категорию: " + e.Message);
+                Debug.Log("[Nezerko] не удалось создать категорию " + name + ": " + e.Message);
             }
             if (category == null) category = ModAPI.FindCategory("Chemistry");
+            return category;
+        }
 
-            List<Fx> all = Catalog.All;
+        // Регистрирует жидкость и шприц для каждого эффекта списка. Вызывается дважды: временные и постоянные варианты.
+        private static void RegisterAll(List<Fx> all, Category category, string prefix, string iconPrefix)
+        {
             for (int i = 0; i < all.Count; i++)
             {
                 Fx fx = all[i];
@@ -40,11 +54,11 @@ namespace Mod
                 ModAPI.Register(new Modification()
                 {
                     OriginalItem = ModAPI.FindSpawnable("Empty Syringe"),
-                    NameOverride = "#" + number + " " + fx.Name,
-                    NameToOrderByOverride = "nezerko" + number,
+                    NameOverride = "#" + prefix + number + " " + fx.Name,
+                    NameToOrderByOverride = "nezerko" + prefix + number,
                     DescriptionOverride = fx.Description + " (автор: nezerko)",
                     CategoryOverride = category,
-                    ThumbnailOverride = ModAPI.LoadSprite("img/syringe_" + number + ".png"),
+                    ThumbnailOverride = ModAPI.LoadSprite("img/" + iconPrefix + number + ".png"),
                     AfterSpawn = (Instance) =>
                     {
                         NezerkoFill fill = Instance.AddComponent<NezerkoFill>();
@@ -86,6 +100,38 @@ namespace Mod
         public Action<FxRunner> Start;
         public Action<FxRunner> Tick;     // каждый FixedUpdate
         public Action<FxRunner> End;
+
+        // ---- постоянные варианты ----
+        public bool Permanent;
+        public Action<FxRunner> PermStart;  // если задано — заменяет Start в постоянном варианте
+        public Action<FxRunner> PermTick;   // если задано — заменяет Tick в постоянном варианте
+        public const float PulsePeriod = 20f; // период повтора для мгновенных эффектов, с
+
+        // Длина цикла постоянного варианта: исходная длительность либо период импульса.
+        public float Cycle { get { return Duration > 0f ? Duration : PulsePeriod; } }
+
+        // Постоянные копии эффектов: свои стабильные id жидкостей «NEZERKO PERM NNN», без таймера.
+        public static List<Fx> MakePermanentCatalog(List<Fx> source)
+        {
+            List<Fx> result = new List<Fx>();
+            for (int i = 0; i < source.Count; i++)
+            {
+                Fx b = source[i];
+                Fx p = new Fx();
+                p.LiquidId = "NEZERKO PERM " + (i + 1).ToString("000");
+                p.Name = b.Name + " [ПОСТОЯННО]";
+                p.Color = b.Color;
+                p.Duration = b.Duration;
+                p.Permanent = true;
+                p.Start = b.PermStart != null ? b.PermStart : b.Start;
+                p.Tick = b.PermTick != null ? b.PermTick : b.Tick;
+                p.End = null;
+                p.Description = "ПОСТОЯННЫЙ ВАРИАНТ: без таймера, цикл эффекта повторяется бесконечно (" + p.Cycle.ToString("0.#") + " с). "
+                    + "Повторный укол позже чем через 5 секунд снимает эффект. Исходное описание: " + b.Description;
+                result.Add(p);
+            }
+            return result;
+        }
     }
 
     // Жидкость шприца. Эффект запускается, когда жидкость попадает в конечность.
@@ -146,7 +192,13 @@ namespace Mod
         private bool[] immune;
         private Color[] colors;
         private bool finished;
-        private float savedTimeScale = -1f;
+        private bool usedTime;
+        private float born;
+        private static float baseTimeScale = 1f;
+        private static int timeUsers;
+        public const float MaxPermanentSpeed = 40f;   // предел скорости конечности в постоянных эффектах
+        public const float MinPermanentTime = 0.25f;  // нижний предел скорости игры в постоянных эффектах
+        public const float MaxPermanentTime = 2f;
 
         public static void Apply(PersonBehaviour person, Fx fx)
         {
@@ -156,7 +208,12 @@ namespace Mod
             {
                 if (existing[i].Fx == fx)
                 {
-                    if (fx.Duration > 0f) existing[i].T = 0f; // повторный укол продлевает эффект
+                    if (fx.Permanent)
+                    {
+                        // Повтор через 5 с снимает постоянный эффект; более частые срабатывания (поток жидкости) игнорируются.
+                        if (Time.unscaledTime - existing[i].born > 5f) Destroy(existing[i]);
+                    }
+                    else if (fx.Duration > 0f) existing[i].T = 0f; // повторный укол продлевает эффект
                     return;
                 }
             }
@@ -188,8 +245,9 @@ namespace Mod
                 if (sr != null) colors[i] = sr.color;
             }
             Dt = Time.fixedDeltaTime;
+            born = Time.unscaledTime;
             if (fx.Start != null) fx.Start(this);
-            if (fx.Duration <= 0f) Finish();
+            if (fx.Duration <= 0f && !fx.Permanent) Finish();
         }
 
         private void FixedUpdate()
@@ -199,6 +257,13 @@ namespace Mod
             Dt = Time.fixedDeltaTime / Mathf.Max(Time.timeScale, 0.01f);
             T += Dt;
             if (Fx.Tick != null) Fx.Tick(this);
+            if (Fx.Permanent)
+            {
+                // Без таймера: цикл повторяется; Start (идемпотентный, считает от снимка) вызывается заново в начале каждого цикла.
+                if (T >= Fx.Cycle) { T = 0f; if (Fx.Start != null) Fx.Start(this); }
+                LimitSpeed(MaxPermanentSpeed);
+                return;
+            }
             if (T >= Fx.Duration) Finish();
         }
 
@@ -230,7 +295,12 @@ namespace Mod
                 SpriteRenderer sr = l.GetComponent<SpriteRenderer>();
                 if (sr != null) sr.color = colors[i];
             }
-            if (savedTimeScale > 0f) { Time.timeScale = savedTimeScale; savedTimeScale = -1f; }
+            if (usedTime)
+            {
+                usedTime = false;
+                timeUsers--;
+                if (timeUsers <= 0) { timeUsers = 0; Time.timeScale = baseTimeScale; }
+            }
         }
 
         // ---------- помощники для эффектов ----------
@@ -452,8 +522,25 @@ namespace Mod
 
         public void SlowTime(float scale)
         {
-            if (savedTimeScale < 0f) savedTimeScale = Time.timeScale;
+            // Постоянные эффекты не могут остановить игру: скорость ограничена диапазоном 0.25–2.
+            if (Fx != null && Fx.Permanent) scale = Mathf.Clamp(scale, MinPermanentTime, MaxPermanentTime);
+            if (!usedTime)
+            {
+                usedTime = true;
+                if (timeUsers == 0) baseTimeScale = Time.timeScale;
+                timeUsers++;
+            }
             Time.timeScale = scale;
+        }
+
+        // Защита от бесконечного разгона при постоянных силах.
+        public void LimitSpeed(float max)
+        {
+            foreach (LimbBehaviour l in Limbs)
+            {
+                Rigidbody2D rb = Rb(l);
+                if (rb != null && rb.velocity.magnitude > max) rb.velocity = rb.velocity.normalized * max;
+            }
         }
 
         public void DampVelocity(float k)

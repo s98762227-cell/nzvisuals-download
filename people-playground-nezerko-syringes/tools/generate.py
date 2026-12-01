@@ -9,9 +9,9 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import effects_spec as spec
 
-MOD_NAME = "Nezerko's 180 Syringes"
-FOLDER = "NezerkoSyringes180"
-VERSION = "1.1.0"
+MOD_NAME = "Nezerko's 360 Syringes"
+FOLDER = "NezerkoSyringes360"
+VERSION = "1.2.0"
 N = 180
 MOD_DIR = os.path.join(ROOT, "build", FOLDER)
 
@@ -41,6 +41,20 @@ assert len({e["rgb"] for e in effects}) == N
 def cs(s): return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 def lam(body): return "null" if not body.strip() else "c => { %s }" % body
 
+def perm_fields(e):
+    o = spec.PERM.get(e["name"])
+    if not o: return ""
+    return ",\n                PermStart = c => { %s },\n                PermTick = c => { %s }" % (o[1], o[2])
+
+def kind_perm(e):
+    o = spec.PERM.get(e["name"])
+    if o: return "постепенно: " + o[0]
+    b = e["start"] + e["tick"]
+    if "SlowTime" in b: return "глобальное время, ограничено 0.25–2× (игра не остановится); цикл %g с" % e["dur"]
+    if e["dur"] == 0: return "импульс повторяется каждые 20 с"
+    if "Hurt(" in b: return "урон продолжается бесконечно (см. риски); цикл %g с" % e["dur"]
+    return "цикл эффекта (%g с) повторяется бесконечно" % e["dur"]
+
 def write_catalog(path):
     L = ["// ФАЙЛ СГЕНЕРИРОВАН tools/generate.py — не редактировать вручную.",
          "using System.Collections.Generic;", "using UnityEngine;", "",
@@ -56,7 +70,7 @@ def write_catalog(path):
         L.append("                Color = new Color(%.4ff, %.4ff, %.4ff, 1f), Duration = %sf," % (r / 255, g / 255, b / 255, repr(float(e["dur"]))))
         L.append("                Start = %s," % lam(e["start"]))
         L.append("                Tick = %s," % lam(e["tick"]))
-        L.append("                End = %s });" % lam(e["end"]))
+        L.append("                End = %s%s });" % (lam(e["end"]), perm_fields(e)))
     L += ["            return list;", "        }", "    }", "}", ""]
     with open(path, "w", encoding="utf-8") as f: f.write("\n".join(L))
 
@@ -149,18 +163,26 @@ def section_badge(sec, x, y, bx, by, r):
     if sec == 10: return d < 0.85 and (dx < -0.1 or d < 0.35)                  # щит-полукруг
     return abs(dx) < 0.18 or abs(dy) < 0.18 or abs(abs(dx) - abs(dy)) < 0.12   # звезда
 
-def icon_scene(e):
+def inf_hit(x, y):
+    """Знак бесконечности (две кольцевые петли) в правом верхнем углу."""
+    for cx in (0.76, 0.88):
+        d = math.hypot(x - cx, y - 0.2)
+        if 0.045 <= d <= 0.075: return True
+    return False
+
+def icon_scene(e, perm=False):
     rgb = e["rgb"]; idx = int(e["num"]); sec = e["section_idx"]
     dark = tuple(int(c * 0.28) for c in rgb); mid = tuple(int(c * 0.55) for c in rgb)
     fill = 0.35 + ((idx * 37) % 55) / 100.0
     def scene(x, y):
         if not rrect(x, y, 0.03, 0.03, 0.97, 0.97, 0.16): return CLEAR
         edge = not rrect(x, y, 0.06, 0.06, 0.94, 0.94, 0.13)
-        base = rgb + (1.0,) if edge else (dark + (1.0,) if (x + y) < 1.0 else mid + (1.0,))
+        base = (255, 214, 90, 1.0) if (edge and perm) else rgb + (1.0,) if edge else (dark + (1.0,) if (x + y) < 1.0 else mid + (1.0,))
         out = base
         s = syringe_layers(x, y, 0.5, 0.52, 1.0, math.radians(-40 - (idx % 4) * 4), fill, rgb)
         if s: out = over(out, s)
         if section_badge(sec, x, y, 0.2, 0.2, 0.11): out = over(out, (255, 255, 255, 0.92))
+        if perm and inf_hit(x, y): out = over(out, (255, 214, 90, 1.0))
         if text_hit(e["num"], int(x * 128), int(y * 128), 128 - 3 * 4 * 3 - 5, 128 - 5 * 3 - 5, 3): out = over(out, (255, 255, 255, 1.0))
         return out
     return scene
@@ -172,7 +194,7 @@ def cover_scene(x, y):
     s = syringe_layers(x, y, 0.5, 0.30, 1.3, math.radians(-35), 0.7, (60, 220, 160))
     if s: out = over(out, s)
     X, Y = int(x * 512), int(y * 512)
-    if text_hit("180", X, Y, 150, 262, 24): out = over(out, (255, 255, 255, 1.0))
+    if text_hit("360", X, Y, 150, 262, 24): out = over(out, (255, 255, 255, 1.0))
     if text_hit("NEZERKO", X, Y, 100, 378, 8): out = over(out, (255, 214, 90, 1.0))
     return out
 
@@ -182,10 +204,11 @@ def cover_with_grid():
         out = base(x, y)
         if out[3] <= 0: return out
         X, Y = int(x * 512), int(y * 512)
-        # 180 точек: 30 колонок x 6 рядов
-        col, row = (X - 56) // 13, (Y - 428) // 12
-        if 0 <= col < 30 and 0 <= row < 6 and (X - 56) % 13 < 9 and (Y - 428) % 12 < 8:
-            out = over(out, effects[row * 30 + col]["rgb"] + (1.0,))
+        # 360 точек: 36 колонок x 10 рядов (нижние 5 рядов — постоянные варианты, золотая рамка не нужна: цвета те же)
+        col, row = (X - 56) // 11, (Y - 426) // 8
+        if 0 <= col < 36 and 0 <= row < 10 and (X - 56) % 11 < 8 and (Y - 426) % 8 < 6:
+            k = (row % 5) * 36 + col
+            out = over(out, effects[k]["rgb"] + (1.0,))
         return out
     return scene
 
@@ -202,9 +225,11 @@ def main():
     write_catalog(os.path.join(MOD_DIR, "Catalog.Generated.cs"))
     for e in effects:
         write(os.path.join(MOD_DIR, "img", "syringe_%s.png" % e["num"]), png_bytes(128, 128, render(128, icon_scene(e))))
+    for e in effects:
+        write(os.path.join(MOD_DIR, "img", "perm_%s.png" % e["num"]), png_bytes(128, 128, render(128, icon_scene(e, True))))
     write(os.path.join(MOD_DIR, "thumbnail.png"), png_bytes(512, 512, render(512, cover_with_grid(), ss=1)))
     mod = {"Name": MOD_NAME, "Author": "nezerko",
-           "Description": "180 разных шприцов с уникальными эффектами и иконками: лечение, регенерация, баффы силы и стойкости. Отдельная категория Nezerko Syringes.",
+           "Description": "360 шприцов: 180 временных (категория Nezerko Syringes) и 180 постоянных вариантов без таймера (категория Nezerko Permanent): лечение, регенерация, баффы силы и стойкости.",
            "ModVersion": VERSION, "GameVersion": "1.28.2", "ThumbnailPath": "thumbnail.png",
            "EntryPoint": "Mod.Mod", "Tags": [], "Scripts": ["Core.cs", "Catalog.Generated.cs"],
            "Active": True, "UGCIdentity": None, "CreatorUGCIdentity": None, "AssemblyName": None}
@@ -225,8 +250,8 @@ def main():
     print("OK", zpath, os.path.getsize(zpath))
 
 def write_effects_md(path):
-    L = ["# Каталог эффектов — Nezerko's 180 Syringes", "",
-         "Все шприцы лежат в собственной категории **Nezerko Syringes** (если игра не даст её создать — запасной вариант **Chemistry**), называются `#001 …` — `#180 …`, спавнятся уже заполненными своей жидкостью и сортируются по номеру. "
+    L = ["# Каталог эффектов — Nezerko's 360 Syringes", "",
+         "Временные шприцы лежат в собственной категории **Nezerko Syringes** (если игра не даст её создать — запасной вариант **Chemistry**), называются `#001 …` — `#180 …`, спавнятся уже заполненными своей жидкостью и сортируются по номеру. "
          "Эффект срабатывает, когда жидкость шприца попадает в тело человека; повторный укол продлевает уже идущий эффект. "
          "Длительность — в секундах реального времени, 0 — мгновенный эффект. После окончания параметры тела возвращаются к исходным.", ""]
     for si, s in enumerate(sections):
@@ -236,6 +261,27 @@ def write_effects_md(path):
                 d = "мгновенно" if e["dur"] == 0 else ("%g" % e["dur"])
                 L.append("| %s | %s | %s | %s |" % (e["num"], e["name"], e["desc"], d))
         L.append("")
+    L += ["# Постоянные варианты (категория Nezerko Permanent)", "",
+          "Те же 180 эффектов в отдельной категории **Nezerko Permanent**: шприцы называются `#P001 … [ПОСТОЯННО]` — `#P180 …`, "
+          "имеют свои id жидкостей `NEZERKO PERM NNN`, золотую рамку и знак бесконечности на иконке, спавнятся заполненными. "
+          "Таймера нет: эффект не заканчивается сам.", "",
+          "**Как это устроено**",
+          "- Временные эффекты с длительностью — цикл (Start → Tick …) повторяется бесконечно; Start вызывается заново в начале цикла. "
+          "Множители (сила, масса, прочность, регенерация) всегда считаются от снимка исходных значений, поэтому не нарастают каждый кадр.",
+          "- Мгновенные физические и разрушающие эффекты повторяются импульсом каждые 20 с.",
+          "- Мгновенное лечение в постоянном варианте плавное: конечности лечатся понемногу каждый тик, а не скачком.",
+          "- Глобальное время (`SlowTime`): скорость игры ограничена диапазоном 0.25–2×, поэтому «Стоп-кадр» в постоянном варианте даёт лишь 0.25× и не блокирует игру. При снятии эффекта или удалении человека исходная скорость возвращается.",
+          "- Скорость конечностей в постоянных эффектах ограничена (40 ед.), чтобы постоянные силы не разгоняли тело бесконечно.",
+          "- Повторный укол тем же постоянным шприцом **позже чем через 5 секунд** снимает эффект (более частые срабатывания игнорируются как продолжение одной инъекции).",
+          "- Эффект живёт, пока жив объект человека: после перезагрузки сцены или удаления человека он пропадает.",
+          "- Отращивание оторванных конечностей **не реализовано** ни во временных, ни в постоянных вариантах: лечение работает только на присоединённых конечностях.", "",
+          "**Риски:** постоянный урон (`Яд-мини`, `Тонкая кожа` и т. п.) убивает бесконечно; `Неуязвимость` и подобные делают человека неуязвимым навсегда; "
+          "несколько постоянных шприцов на одном человеке перезаписывают одни и те же параметры (побеждает последний применённый), для предсказуемости используйте один. "
+          "Импульсы `Раздавитель`/`Гильотина`/`Перелом всего` повторяются каждые 20 с.", "",
+          "| № | Шприц | Как работает постоянный вариант |", "|---|---|---|"]
+    for e in effects:
+        L.append("| P%s | %s [ПОСТОЯННО] | %s |" % (e["num"], e["name"], kind_perm(e)))
+    L.append("")
     write(path, "\n".join(L).encode("utf-8"))
 
 if __name__ == "__main__":
