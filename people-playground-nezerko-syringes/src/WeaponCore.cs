@@ -25,8 +25,75 @@ namespace Mod
         public const float SawCooldown = 0.3f;
         public const float ChargeLifetime = 4f;       // пуля «мокрая» столько секунд после выстрела
         public const int MaxCharges = 12;
-        public const float MountRadius = 3.5f;        // радиус поиска шприца для установки
+        public const float MountDwell = 0.35f;        // шприц надевается, если продержан в зоне над оружием не меньше этого времени (реальных секунд)
         public const float ToxicShare = 0.15f;        // доля яда в смеси, при которой идёт дымок
+    }
+
+    // Геометрия крепления в осях оружия: t — вдоль ствола/лезвия, p — поперёк, в сторону «верха» (там рисуется шприц).
+    public static class MountGeometry
+    {
+        // Зона поднесения: полоса над верхней стороной оружия. Шприц, поднесённый снизу или сбоку, не надевается.
+        public static bool InApproachZone(float t, float p, float minT, float maxT, float minP, float maxP)
+        {
+            float len = maxT - minT, thick = maxP - minP;
+            float reach = Math.Max(0.5f, len * 0.5f);
+            return t >= minT - len * 0.15f && t <= maxT + len * 0.15f && p >= maxP - thick * 0.5f && p <= maxP + reach;
+        }
+
+        // Прямоугольник уже установленного шприца с небольшим запасом: на него наводят курсор перед снятием.
+        public static bool InSyringeRect(float t, float p, float tMin, float tMax, float pMin, float pMax)
+        {
+            float pad = Math.Max(0.05f, (pMax - pMin) * 0.25f);
+            return t >= tMin - pad && t <= tMax + pad && p >= pMin - pad && p <= pMax + pad;
+        }
+    }
+
+    // Выдержка в зоне: шприц надевается только если пробыл там WeaponRules.MountDwell подряд (пролёт мимо не считается).
+    public class DwellTracker
+    {
+        private readonly Dictionary<int, float> since = new Dictionary<int, float>();
+        private readonly HashSet<int> touched = new HashSet<int>();
+        private readonly List<int> drop = new List<int>();
+
+        public void Begin() { touched.Clear(); }
+
+        public bool Check(int key, bool inside, float now)
+        {
+            if (!inside) return false;
+            touched.Add(key);
+            float t;
+            if (!since.TryGetValue(key, out t)) { since[key] = now; return false; }
+            return now - t >= WeaponRules.MountDwell;
+        }
+
+        public void Forget(int key) { since.Remove(key); }
+
+        // Всё, что не было в зоне в этом проходе, обнуляется.
+        public void End()
+        {
+            drop.Clear();
+            foreach (KeyValuePair<int, float> kv in since) if (!touched.Contains(kv.Key)) drop.Add(kv.Key);
+            for (int i = 0; i < drop.Count; i++) since.Remove(drop[i]);
+        }
+    }
+
+    // Снятие по F без конфликта со стандартной активацией. Игра по F («activateDirect») «использует» оружие под курсором/в руке
+    // (FirearmBehaviour.Use), поэтому пока курсор на шприце, оружию запрещаем реагировать на F (SuppressUse), а после снятия
+    // держим запрет, пока клавиша не отпущена — иначе автоматическое оружие начало бы стрелять от зажатой F.
+    public class DetachGate
+    {
+        private bool afterDetach;
+        public bool SuppressUse { get; private set; }
+
+        // Возвращает true в кадре, когда шприц нужно снять.
+        public bool Update(bool mounted, bool cursorOnSyringe, bool pressed, bool held)
+        {
+            bool detach = mounted && cursorOnSyringe && pressed;
+            if (detach) afterDetach = true;
+            if (!held) afterDetach = false;
+            SuppressUse = (mounted && cursorOnSyringe) || afterDetach;
+            return detach;
+        }
     }
 
     // Запас жидкости оружия: настоящие объекты Liquid игры и их количества. Смешивание — сумма количеств.

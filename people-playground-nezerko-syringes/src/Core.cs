@@ -24,7 +24,7 @@ namespace Mod
             RegisterAll(Fx.MakePermanentCatalog(Catalog.All), permanent, "P", "perm_");
 
             // Оружие из каталога игры со слотом для шприца (варианты; исходные предметы не меняются).
-            Category weapons = MakeCategory(WeaponCatalog.CategoryName, "Оружие игры с креплением для любого шприца: огнестрел стреляет смоченными пулями, холодное покрывается жидкостью. Управление — контекстное меню оружия.");
+            Category weapons = MakeCategory(WeaponCatalog.CategoryName, "Оружие игры с креплением для любого шприца: огнестрел стреляет смоченными пулями, холодное покрывается жидкостью. Шприц надевается при поднесении к верху оружия, снимается наведением и F.");
             WeaponCatalog.Register(weapons);
             NezerkoWeapon.Init();
         }

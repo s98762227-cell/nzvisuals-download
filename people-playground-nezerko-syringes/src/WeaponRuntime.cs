@@ -2,7 +2,7 @@
 // Свой код мода. Используются публичные точки игры, найденные в метаданных присланной Assembly-CSharp.dll:
 //   ModAPI.OnGunShot (событие «перед выстрелом»), FirearmBehaviour.BallisticsEmitter.BulletEntryEvent (попадание пули),
 //   сообщение Lodged(Stabbing) (остриё вошло в тело), OnCollisionEnter2D, PhysicalBehaviour.penetrations,
-//   CirculationBehaviour.AddLiquid (жидкость в кровоток), DecalInstruction, ContextMenuButton, ModAPI.Notify.
+//   CirculationBehaviour.AddLiquid (жидкость в кровоток), DecalInstruction, InputSystem (activateDirect = F), Global.MousePosition, FirearmBehaviour.IgnoreUse, ModAPI.Notify.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -160,7 +160,6 @@ namespace Mod
         private FirearmBehaviour[] guns;
         private MachineGunBehaviour machineGun;
         private bool hooked;
-        private bool buttonsAdded;
         private Vector2 axis = Vector2.right, top = Vector2.up, center;
         private float minT, maxT, minP, maxP;
         private bool geometryOk;
@@ -208,7 +207,7 @@ namespace Mod
             guns = GetComponentsInChildren<FirearmBehaviour>(true);
             machineGun = GetComponentInChildren<MachineGunBehaviour>(true);
             geometryOk = ComputeGeometry();
-            AddButtons();
+            all.Add(this);
             Restore();
             if (!inited) Debug.LogWarning("[Nezerko] NezerkoWeapon.Init не вызывался: выстрелы не перехватываются");
         }
@@ -258,49 +257,117 @@ namespace Mod
         private Vector2 LocalPoint(float t, float p) { return center + axis * t + top * p; }
         private Vector2 TipWorld() { Vector2 l = LocalPoint(maxT, 0f); return transform.TransformPoint(new Vector3(l.x, l.y, 0f)); }
 
-        // ---------- управление: контекстное меню оружия ----------
-        private void AddButtons()
-        {
-            if (buttonsAdded || phys == null || phys.ContextMenuOptions == null) return;
-            buttonsAdded = true;
-            List<ContextMenuButton> buttons = phys.ContextMenuOptions.Buttons;
-            buttons.Add(new ContextMenuButton(() => true, "nezerkoMountReplace", "Шприц: установить ближайший (заменить)",
-                "Налить в оружие жидкость ближайшего шприца (до " + WeaponRules.MountRadius + " ед.). Прежний шприц снимается, остаток возвращается в пустой шприц.",
-                new UnityAction(delegate { MountNearest(false); })));
-            buttons.Add(new ContextMenuButton(() => Mounted, "nezerkoMountMix", "Шприц: добавить ближайший (смешать)",
-                "Долить жидкость ближайшего шприца в запас оружия: жидкости смешиваются, цвет смеси меняется.",
-                new UnityAction(delegate { MountNearest(true); })));
-            buttons.Add(new ContextMenuButton(() => Mounted, "nezerkoUnmount", () => "Шприц: снять (запас " + Mathf.RoundToInt(Tank.Level * 100f) + "%)",
-                "Снять шприц: остаток жидкости переливается в новый пустой шприц рядом с оружием.",
-                new UnityAction(delegate { Unmount(true); })));
-        }
+        // ---------- управление: поднести шприц сверху — надевается; навести курсор на шприц и нажать F — снимается ----------
+        private static readonly List<NezerkoWeapon> all = new List<NezerkoWeapon>();
+        private static SyringeBehaviour[] syringeCache = new SyringeBehaviour[0];
+        private static float syringeCacheAt = -10f;
+        private readonly DwellTracker dwell = new DwellTracker();
+        private readonly DetachGate gate = new DetachGate();
+        private readonly HashSet<int> ignoredSyringes = new HashSet<int>();     // только что снятый шприц не надевается обратно, пока не уйдёт из зоны
+        private float syrTMin, syrTMax, syrPMin, syrPMax;
+        private bool[] originalIgnoreUse = new bool[0];
+        private bool suppressApplied;
+        private static int lastDetachFrame = -1;
 
-        private SyringeBehaviour NearestSyringe()
+        // Один общий список шприцев на все оружия, обновляется не чаще 4 раз в секунду.
+        private static SyringeBehaviour[] Syringes()
         {
-            Vector2 here = baseRenderer != null ? (Vector2)baseRenderer.bounds.center : (Vector2)transform.position;
-            SyringeBehaviour best = null; float bestD = WeaponRules.MountRadius * WeaponRules.MountRadius;
-            SyringeBehaviour[] all = UnityEngine.Object.FindObjectsOfType<SyringeBehaviour>();
-            for (int i = 0; i < all.Length; i++)
+            if (Time.unscaledTime - syringeCacheAt > 0.25f)
             {
-                SyringeBehaviour s = all[i];
-                if (s == null) continue;
-                float d = ((Vector2)s.transform.position - here).sqrMagnitude;
-                if (d < bestD) { bestD = d; best = s; }
+                syringeCache = UnityEngine.Object.FindObjectsOfType<SyringeBehaviour>();
+                syringeCacheAt = Time.unscaledTime;
             }
-            return best;
+            return syringeCache;
         }
 
-        // Налить из шприца в запас. mix=false: сначала снять прежний шприц.
-        public bool MountNearest(bool mix)
+        private Vector2 ToAxes(Vector3 world)
+        {
+            Vector3 l = transform.InverseTransformPoint(world);
+            Vector2 d = new Vector2(l.x, l.y) - center;
+            return new Vector2(Vector2.Dot(d, axis), Vector2.Dot(d, top));
+        }
+
+        // Поднесённый сверху шприц с жидкостью, продержанный в зоне MountDwell секунд, надевается сам.
+        private void ScanForSyringe()
+        {
+            if (!geometryOk || phys == null) return;
+            SyringeBehaviour[] list = Syringes();
+            float now = Time.unscaledTime;
+            dwell.Begin();
+            SyringeBehaviour ready = null;
+            for (int i = 0; i < list.Length; i++)
+            {
+                SyringeBehaviour s = list[i];
+                if (s == null) continue;
+                int id = s.GetInstanceID();
+                Vector2 a = ToAxes(s.transform.position);
+                bool inside = MountGeometry.InApproachZone(a.x, a.y, minT, maxT, minP, maxP);
+                if (ignoredSyringes.Contains(id)) { if (!inside) ignoredSyringes.Remove(id); continue; }
+                PhysicalBehaviour sp = s.GetComponent<PhysicalBehaviour>();
+                if (sp != null && sp.penetrations.Count > 0) inside = false;       // шприц, воткнутый в тело, не «поднесён»
+                if (s.TotalLiquidAmount <= 0.02f) inside = false;                   // пустой шприц не надевается
+                if (dwell.Check(id, inside, now) && ready == null) ready = s;
+            }
+            dwell.End();
+            if (ready != null) { dwell.Forget(ready.GetInstanceID()); MountSyringe(ready); }
+        }
+
+        // Курсор на установленном шприце (в системе осей оружия, с небольшим запасом).
+        private bool CursorOnSyringe()
+        {
+            if (!Mounted || !geometryOk || mountRoot == null || Global.main == null) return false;
+            if (Global.ActiveUiBlock || Global.main.UILock) return false;
+            Vector3 m = Global.main.MousePosition;
+            Vector2 a = ToAxes(new Vector3(m.x, m.y, transform.position.z));
+            return MountGeometry.InSyringeRect(a.x, a.y, syrTMin, syrTMax, syrPMin, syrPMax);
+        }
+
+        // F: игра шлёт «Use» оружию под курсором/в руке. Пока курсор на шприце (и пока зажата F после снятия) стрельба по F запрещена.
+        private void HandleDetachKey()
+        {
+            bool onSyringe = CursorOnSyringe();
+            bool pressed = false, held = false;
+            if (InputSystem.Has("activateDirect")) { pressed = InputSystem.Down("activateDirect"); held = InputSystem.Held("activateDirect"); }
+            if (onSyringe && syringeRenderer != null) syringeRenderer.color = new Color(1f, 0.95f, 0.6f, 1f); else if (syringeRenderer != null) syringeRenderer.color = Color.white;
+            bool detach = gate.Update(Mounted, onSyringe, pressed, held);
+            ApplyUseSuppression(gate.SuppressUse);
+            if (detach && lastDetachFrame != Time.frameCount)
+            {
+                lastDetachFrame = Time.frameCount;
+                Unmount(true);
+            }
+        }
+
+        // FirearmBehaviour.IgnoreUse — публичное поле игры: при true не срабатывают ни одиночный выстрел по F, ни автоогонь.
+        // У MachineGunBehaviour такого поля нет, поэтому у пулемёта нажатие F на шприце может дать и выстрел (ограничение).
+        private void ApplyUseSuppression(bool on)
+        {
+            if (guns == null || on == suppressApplied) return;
+            suppressApplied = on;
+            if (on)
+            {
+                originalIgnoreUse = new bool[guns.Length];
+                for (int i = 0; i < guns.Length; i++) if (guns[i] != null) { originalIgnoreUse[i] = guns[i].IgnoreUse; guns[i].IgnoreUse = true; }
+            }
+            else RestoreUse();
+        }
+
+        private void RestoreUse()
+        {
+            if (guns == null) return;
+            for (int i = 0; i < guns.Length && i < originalIgnoreUse.Length; i++) if (guns[i] != null) guns[i].IgnoreUse = originalIgnoreUse[i];
+            suppressApplied = false;
+        }
+
+        // Налить жидкость поднесённого шприца в запас. Если шприц уже стоит — жидкости смешиваются (замена: снять по F и поднести другой).
+        public bool MountSyringe(SyringeBehaviour s)
         {
             try
             {
-                SyringeBehaviour s = NearestSyringe();
-                if (s == null) { ModAPI.Notify("Рядом нет шприца (радиус " + WeaponRules.MountRadius + ")"); return false; }
-                if (s.TotalLiquidAmount <= 0.02f) { ModAPI.Notify("Ближайший шприц пуст"); return false; }
-                if (!mix && Mounted) Unmount(false);
+                if (s == null || s.TotalLiquidAmount <= 0.02f) return false;
                 float space = Tank.Space;
-                if (space <= 0.001f) { ModAPI.Notify("Запас оружия полон"); return false; }
+                if (space <= 0.001f) { ModAPI.Notify("Запас оружия полон"); ignoredSyringes.Add(s.GetInstanceID()); return false; }
+                bool mix = Mounted;
                 float total = s.TotalLiquidAmount;
                 float f = Mathf.Min(1f, space / total);
                 List<KeyValuePair<Liquid, float>> items = new List<KeyValuePair<Liquid, float>>();
@@ -311,21 +378,24 @@ namespace Mod
                     float taken = Mathf.Abs(s.RemoveLiquid(items[i].Key, items[i].Value * f));   // жидкость реально уходит из шприца
                     moved += Tank.Add(items[i].Key, taken);
                 }
-                if (moved <= 0f) { ModAPI.Notify("Не удалось перелить жидкость"); return false; }
+                if (moved <= 0f) { ignoredSyringes.Add(s.GetInstanceID()); return false; }
                 bool infinite = !s.Finite && s.GetLiquidID() != null;     // такие шприцы игра сама доливает
                 bool consumed = !infinite && s.TotalLiquidAmount <= 0.02f;
                 SpriteRenderer srcRenderer = s.GetComponent<SpriteRenderer>();
                 Sprite sprite = srcRenderer != null ? srcRenderer.sprite : null;
                 Material material = srcRenderer != null ? srcRenderer.sharedMaterial : null;
+                int id = s.GetInstanceID();
                 if (consumed) UnityEngine.Object.Destroy(s.gameObject);      // шприц целиком вставлен в крепление
+                else ignoredSyringes.Add(id);                                // остаток в шприце: не надевать повторно, пока его не отведут
                 Mounted = true;
-                BuildView(sprite, material);
+                if (!mix || mountRoot == null) BuildView(sprite, material);
                 SaveState();
-                ModAPI.Notify("Шприц установлен: запас " + Mathf.RoundToInt(Tank.Level * 100f) + "%"
-                    + (infinite ? " (бесконечный источник остался на месте)" : consumed ? "" : " (в шприце осталось " + Mathf.RoundToInt(s.TotalLiquidAmount / s.Limits.y * 100f) + "%)"));
+                ModAPI.Notify((mix ? "Шприц долит: запас " : "Шприц надет: запас ") + Mathf.RoundToInt(Tank.Level * 100f) + "%"
+                    + (infinite ? " (бесконечный источник остался на месте)" : consumed ? "" : " (в шприце осталось " + Mathf.RoundToInt(s.TotalLiquidAmount / s.Limits.y * 100f) + "%)")
+                    + ". Снять: курсор на шприц + F");
                 return true;
             }
-            catch (Exception e) { Debug.LogWarning("[Nezerko] MountNearest: " + e); return false; }
+            catch (Exception e) { Debug.LogWarning("[Nezerko] MountSyringe: " + e); return false; }
         }
 
         // Снять шприц; остаток жидкости переливается в новый пустой шприц.
@@ -340,10 +410,10 @@ namespace Mod
                 SpawnableAsset a = ModAPI.FindSpawnable("Empty Syringe");
                 if (a != null && a.Prefab != null)
                 {
-                    Vector2 pos = (Vector2)transform.position + top * ((maxP - minP) * 0.5f + 0.6f);
+                    Vector2 pos = (Vector2)transform.position + (Vector2)transform.TransformDirection(new Vector3(top.x, top.y, 0f)).normalized * ((maxP - minP) * 0.5f + 1.2f);
                     GameObject go = UnityEngine.Object.Instantiate(a.Prefab, new Vector3(pos.x, pos.y, 0f), Quaternion.identity);
                     SyringeBehaviour s = go.GetComponent<SyringeBehaviour>();
-                    if (s != null) { for (int i = 0; i < items.Count; i++) s.AddLiquid(items[i].Key, items[i].Value); spawned = true; }
+                    if (s != null) { for (int i = 0; i < items.Count; i++) s.AddLiquid(items[i].Key, items[i].Value); spawned = true; ignoredSyringes.Add(s.GetInstanceID()); }
                 }
                 Tank.Clear();
                 Mounted = false;
@@ -536,6 +606,8 @@ namespace Mod
                 if (syringeMaterial != null) syringeRenderer.sharedMaterial = syringeMaterial;
                 syringeRenderer.sortingLayerID = layer; syringeRenderer.sortingOrder = order + 1;
             }
+            syrTMin = tCenter - syrLen * 0.5f; syrTMax = tCenter + syrLen * 0.5f;
+            syrPMin = pCenter - syrThick * 0.5f; syrPMax = pCenter + syrThick * 0.5f;
             // Ремешки: два тёмных ремня поперёк шприца и оружия + светлые пряжки.
             float strapW = Mathf.Max(0.02f, syrLen * 0.07f);
             float strapH = syrThick + thick * 0.3f;
@@ -602,10 +674,12 @@ namespace Mod
             mountRoot = null; syringeRenderer = null; coat = null; coatMask = null; coatShown = 0f;
         }
 
-        private void OnDestroy() { DestroyView(); }
+        private void OnDisable() { RestoreUse(); }
+        private void OnDestroy() { all.Remove(this); RestoreUse(); DestroyView(); }
 
         private void Update()
         {
+            if (phys != null) { ScanForSyringe(); HandleDetachKey(); }
             if (!Mounted) return;
             if (!hooked && Kind != WeaponKind.Melee) TryHook();
             float dt = Time.deltaTime;

@@ -140,6 +140,39 @@ public static class WeaponTests
         small.Mounted = false; small.Tank.Add(red, 1f);
         Check(small.OnStab(Limb(true), 200f) == null && small.OnStrike(Limb(true), 9f, 200f) == null, "шприц не установлен — обычное оружие");
 
+        // --- крепление без меню: зона поднесения, выдержка, снятие по F без выстрела ---
+        // оружие: длина 2 (t −1…1), толщина 0.4 (p −0.2…0.2)
+        Check(MountGeometry.InApproachZone(0f, 0.5f, -1f, 1f, -0.2f, 0.2f), "шприц над серединой оружия — в зоне");
+        Check(MountGeometry.InApproachZone(0f, 0.2f, -1f, 1f, -0.2f, 0.2f) && MountGeometry.InApproachZone(1.2f, 0.4f, -1f, 1f, -0.2f, 0.2f), "у верхней грани и чуть за концом (±15%) — в зоне");
+        Check(!MountGeometry.InApproachZone(0f, -0.6f, -1f, 1f, -0.2f, 0.2f), "шприц снизу не надевается");
+        Check(!MountGeometry.InApproachZone(0f, 1.5f, -1f, 1f, -0.2f, 0.2f) && !MountGeometry.InApproachZone(1.6f, 0.4f, -1f, 1f, -0.2f, 0.2f), "слишком высоко или сбоку — вне зоны");
+        Check(MountGeometry.InApproachZone(0f, 0.9f, -0.05f, 0.05f, -0.01f, 0.01f) == false && MountGeometry.InApproachZone(0f, 0.3f, -0.05f, 0.05f, -0.01f, 0.01f), "у крошечного оружия зона не меньше 0.5 ед.");
+        Check(MountGeometry.InSyringeRect(0f, 0.3f, -0.4f, 0.4f, 0.2f, 0.4f) && MountGeometry.InSyringeRect(0.43f, 0.3f, -0.4f, 0.4f, 0.2f, 0.4f), "курсор на шприце и у его края (запас) — попал");
+        Check(!MountGeometry.InSyringeRect(0f, -0.2f, -0.4f, 0.4f, 0.2f, 0.4f) && !MountGeometry.InSyringeRect(1f, 0.3f, -0.4f, 0.4f, 0.2f, 0.4f), "курсор рядом, но не на шприце — не попал");
+
+        DwellTracker dw = new DwellTracker();
+        float tt = 0f; bool got = false;
+        for (int i = 0; i < 35; i++) { tt = i * 0.01f; dw.Begin(); got |= dw.Check(1, true, tt); dw.End(); }
+        Check(!got, "за 0.34 с выдержки шприц ещё не надет (порог " + WeaponRules.MountDwell + ")");
+        dw.Begin(); Check(dw.Check(1, true, WeaponRules.MountDwell + 0.001f), "после порога в зоне — надевается"); dw.End();
+        DwellTracker dw2 = new DwellTracker(); bool any = false;
+        for (int i = 0; i < 100; i++) { dw2.Begin(); bool inside = i % 15 != 14; any |= dw2.Check(7, inside, i * 0.02f); dw2.End(); }
+        Check(!any, "шприц, выходящий из зоны каждые 0.3 с, не надевается: выдержка обнуляется");
+        DwellTracker dw3 = new DwellTracker(); dw3.Begin(); dw3.Check(1, true, 0f); dw3.Check(2, true, 0f); dw3.End();
+        dw3.Begin(); bool one = dw3.Check(1, true, 1f), two = dw3.Check(2, false, 1f); dw3.End();
+        Check(one && !two, "два шприца отслеживаются независимо");
+        dw3.Forget(1); dw3.Begin(); Check(!dw3.Check(1, true, 2f), "после Forget отсчёт начинается заново"); dw3.End();
+
+        DetachGate gate = new DetachGate();
+        Check(!gate.Update(true, false, true, true) && !gate.SuppressUse, "F не на шприце: ничего не снимается, F стреляет как обычно (запрета нет)");
+        Check(!gate.Update(true, true, false, false) && gate.SuppressUse, "курсор на шприце без нажатия: снятия нет, но F уже не должна стрелять");
+        Check(gate.Update(true, true, true, true) && gate.SuppressUse, "курсор на шприце + F: снять, выстрел запрещён");
+        Check(!gate.Update(false, false, false, true) && gate.SuppressUse, "после снятия курсор «ушёл», но F ещё зажата: запрет держится (автоогонь не стартует)");
+        Check(!gate.Update(false, false, false, false) && !gate.SuppressUse, "F отпущена — запрет снят");
+        Check(!gate.Update(false, true, true, true) && !gate.SuppressUse, "шприца нет: F не снимает и не блокирует оружие");
+        gate.Update(true, false, false, false); Check(!gate.SuppressUse, "курсор вне шприца — запрета нет");
+        Check(!gate.Update(true, true, false, true), "F зажата до наведения: не считается нажатием, не снимает");
+
         // --- каталог: классификация и регистрация, исходные предметы не меняются ---
         Resources.All.Clear(); ModAPI.Registered.Clear(); NezerkoWeapon.Attached.Clear();
         GameObject pistol = Prefab(new FirearmBehaviour()), noAmmo = Prefab(new FirearmBehaviour { Cartridge = null }), mgun = Prefab(new MachineGunBehaviour());

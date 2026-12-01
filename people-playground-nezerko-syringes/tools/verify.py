@@ -31,7 +31,7 @@ assert cat.count("c.Reattach(") == 3 and "void Reattach(" in core, "три шп�
 wc = z.read(F + "WeaponCore.cs").decode("utf-8"); wcat = z.read(F + "WeaponCatalog.cs").decode("utf-8"); wr = z.read(F + "WeaponRuntime.cs").decode("utf-8")
 assert "class WeaponTank" in wc and "class ShotLedger" in wc and "class WeaponBrain" in wc and "CirculationBehaviour.AddLiquid" in wc.replace("limb.CirculationBehaviour.AddLiquid", "CirculationBehaviour.AddLiquid")
 assert 'Resources.LoadAll<SpawnableAsset>("SpawnableAssets")' in wcat and "ModAPI.Register(new Modification()" in wcat and "OriginalItem = a" in wcat, "варианты оружия строятся по каталогу игры"
-assert "ModAPI.OnGunShot" in wr and "BulletEntryEvent" in wr and "void Lodged(Stabbing" in wr and "OnCollisionEnter2D" in wr and "ContextMenuButton" in wr and "SpriteMask" in wr, "точки API игры"
+assert "ModAPI.OnGunShot" in wr and "BulletEntryEvent" in wr and "void Lodged(Stabbing" in wr and "OnCollisionEnter2D" in wr and "SpriteMask" in wr and "ContextMenuButton" not in wr and "activateDirect" in wr and "IgnoreUse" in wr and "ContextMenuButton" not in wcat, "точки API игры"
 assert "WeaponCatalog.Register(" in core and "NezerkoWeapon.Init()" in core and cat.count("Toxic = true") == 12, "оружие подключено, 12 ядовитых эффектов"
 assert "WEAPONS.md" in " ".join(names) and "Nezerko Weapons" in z.read(F + "WEAPONS.md").decode("utf-8")
 # в ZIP не должно быть чужих бинарников и декомпилированного кода игры
