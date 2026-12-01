@@ -22,6 +22,11 @@ namespace Mod
 
             RegisterAll(Catalog.All, timed, "", "syringe_");
             RegisterAll(Fx.MakePermanentCatalog(Catalog.All), permanent, "P", "perm_");
+
+            // Оружие из каталога игры со слотом для шприца (варианты; исходные предметы не меняются).
+            Category weapons = MakeCategory(WeaponCatalog.CategoryName, "Оружие игры с креплением для любого шприца: огнестрел стреляет смоченными пулями, холодное покрывается жидкостью. Управление — контекстное меню оружия.");
+            WeaponCatalog.Register(weapons);
+            NezerkoWeapon.Init();
         }
 
         private static Category MakeCategory(string name, string description)
@@ -102,6 +107,7 @@ namespace Mod
         public Action<FxRunner> End;
 
         // ---- постоянные варианты ----
+        public bool Toxic;                // идентифицированный яд: оружие с такой жидкостью даёт дымок
         public bool Permanent;
         public Action<FxRunner> PermStart;  // если задано — заменяет Start в постоянном варианте
         public Action<FxRunner> PermTick;   // если задано — заменяет Tick в постоянном варианте
@@ -123,6 +129,7 @@ namespace Mod
                 p.Color = b.Color;
                 p.Duration = b.Duration;
                 p.Permanent = true;
+                p.Toxic = b.Toxic;
                 p.Start = b.PermStart != null ? b.PermStart : b.Start;
                 p.Tick = b.PermTick != null ? b.PermTick : b.Tick;
                 p.End = null;
@@ -144,6 +151,8 @@ namespace Mod
             this.fx = fx;
             Color = fx.Color;
         }
+
+        public bool Toxic { get { return fx.Toxic; } }
 
         public override void OnEnterLimb(LimbBehaviour limb)
         {

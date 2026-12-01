@@ -69,8 +69,10 @@ namespace UnityEngine
         public T GetComponent<T>() { foreach (Component c in Components) if (c is T) return (T)(object)c; return default(T); }
         public T[] GetComponents<T>() { List<T> r = new List<T>(); foreach (Component c in Components) if (c is T) r.Add((T)(object)c); return r.ToArray(); }
         public T[] GetComponentsInChildren<T>(bool inactive = false) { List<T> r = new List<T>(); Collect(r, inactive); return r.ToArray(); }
+        public T GetComponentInChildren<T>(bool inactive = false) { T[] a = GetComponentsInChildren<T>(inactive); return a.Length > 0 ? a[0] : default(T); }
         private void Collect<T>(List<T> r, bool inactive) { if (!inactive && !Active) return; foreach (Component c in Components) if (c is T) r.Add((T)(object)c); foreach (GameObject g in Children) g.Collect(r, inactive); } }
     public class MonoBehaviour : Component { }
+    public static class Resources { public static List<Object> All = new List<Object>(); public static T[] LoadAll<T>(string path) where T : Object { List<T> r = new List<T>(); foreach (Object o in All) if (o is T) r.Add((T)o); return r.ToArray(); } }
     public class ScriptableObject : Object { public static T CreateInstance<T>() where T : ScriptableObject, new() => new T(); }
     public class SpriteRenderer : Renderer { public Color color; }
     public class Renderer : Component { public bool enabled = true; }
@@ -84,13 +86,24 @@ namespace UnityEngine
     public class HingeJoint2D : Component { public Vector2 anchor; public Rigidbody2D connectedBody; public bool autoConfigureConnectedAnchor, enableCollision, useLimits; public JointAngleLimits2D limits;
         public float referenceAngle { get; private set; } }   // в Unity только для чтения: присвоение даёт CS0200
 }
-public class PhysicalBehaviour { public UnityEngine.Rigidbody2D rigidbody = new UnityEngine.Rigidbody2D { mass = 1f, gravityScale = 1f }; public float BurnProgress; public bool isDisintegrated; }
+public struct SharpAxis { public UnityEngine.Vector2 Axis; }
+public class PhysicalProperties { public bool Sharp; public SharpAxis[] SharpAxes; }
+public class PhysicalBehaviour : UnityEngine.MonoBehaviour { public PhysicalProperties Properties; public UnityEngine.Rigidbody2D rigidbody = new UnityEngine.Rigidbody2D { mass = 1f, gravityScale = 1f }; public float BurnProgress; public bool isDisintegrated; }
 public class ConnectedNodeBehaviour : UnityEngine.MonoBehaviour { public List<ConnectedNodeBehaviour> ConnectionsList = new List<ConnectedNodeBehaviour>();
     public void AddConnection(ConnectedNodeBehaviour o) { ConnectionsList.Add(o); o.ConnectionsList.Add(this); } }
 public class GoreStringBehaviour : UnityEngine.MonoBehaviour { public UnityEngine.Rigidbody2D Other; public bool JointDestroyed; public void DestroyJoint() { JointDestroyed = true; } }
-public class CirculationBehaviour { public int StabWoundCount, GunshotWoundCount; public CirculationBehaviour Source; public List<CirculationBehaviour> PushesToList = new List<CirculationBehaviour>(); public bool IsDisconnected; public int Healed; public void HealBleeding() { Healed++; } }
+public class CirculationBehaviour { public int StabWoundCount, GunshotWoundCount, BleedingPointCount; public float BleedingRate; public List<KeyValuePair<Liquid, float>> Injected = new List<KeyValuePair<Liquid, float>>(); public float AddLiquid(Liquid l, float a) { Injected.Add(new KeyValuePair<Liquid, float>(l, a)); return a; } public CirculationBehaviour Source; public List<CirculationBehaviour> PushesToList = new List<CirculationBehaviour>(); public bool IsDisconnected; public int Healed; public void HealBleeding() { Healed++; } }
 public class SkinMaterialHandler { public float AcidProgress, RottenProgress; public List<SkinMaterialHandler> adjacentLimbsList = new List<SkinMaterialHandler>(); }
-public class SpawnableAsset { public UnityEngine.GameObject Prefab; }
+public class SpawnableAsset : UnityEngine.ScriptableObject { public UnityEngine.GameObject Prefab; public Category Category; public bool VisibleInCatalog = true; }
+public class Cartridge { }
+public class CanShoot : UnityEngine.MonoBehaviour { }
+public class FirearmBehaviour : CanShoot { public Cartridge Cartridge = new Cartridge(); }
+public class MachineGunBehaviour : UnityEngine.MonoBehaviour { }
+public class ProjectileLauncherBehaviour : UnityEngine.MonoBehaviour { }
+public class EnergySwordBehaviour : UnityEngine.MonoBehaviour { }
+public class SharpOnAllSidesBehaviour : UnityEngine.MonoBehaviour { }
+public abstract class SentryTurretControllable : UnityEngine.MonoBehaviour { }
+public class TurretStub : SentryTurretControllable { }
 public class SerialiseInstructions : UnityEngine.MonoBehaviour { public SpawnableAsset OriginalSpawnableAsset; }
 public class LimbBehaviour : UnityEngine.MonoBehaviour {
     // Только для чтения (в игре: MotorStrength — вычисляемое свойство без set; ошибка CS0200 при присваивании).
@@ -107,7 +120,7 @@ public class PersonBehaviour : UnityEngine.MonoBehaviour { public List<LimbBehav
     public List<LimbBehaviour> Heads = new List<LimbBehaviour>(); public LimbBehaviour Head;
     public static PersonBehaviour Make(int n) { var go = new UnityEngine.GameObject(); var p = go.AddComponent<PersonBehaviour>(); for (int i = 0; i < n; i++) { var lg = new UnityEngine.GameObject(); go.AddChild(lg); p.LimbsList.Add(LimbBehaviour.Make(p, i % 2 == 0 ? "UpperArm" : "UpperLeg", lg)); } return p; } public float ShockLevel, PainLevel, AdrenalineLevel; }
 public class BloodContainer { }
-public abstract class Liquid { public UnityEngine.Color Color; public static Dictionary<string, Liquid> Registry = new Dictionary<string, Liquid>(); public static Liquid GetLiquid(string id) { Liquid l; return Registry.TryGetValue(id, out l) ? l : null; }
+public abstract class Liquid { public UnityEngine.Color Color; public static Dictionary<string, Liquid> Registry = new Dictionary<string, Liquid>(); public static string GetIdentity(Liquid l) { foreach (var kv in Registry) if (kv.Value == l) return kv.Key; return null; } public static Liquid GetLiquid(string id) { Liquid l; return Registry.TryGetValue(id, out l) ? l : null; }
     public abstract void OnEnterLimb(LimbBehaviour limb); public abstract void OnUpdate(BloodContainer c); public abstract void OnEnterContainer(BloodContainer c); public abstract void OnExitContainer(BloodContainer c); }
 public class SyringeBehaviour : UnityEngine.MonoBehaviour { public UnityEngine.Vector2 Limits = new UnityEngine.Vector2(0, 5); public List<Liquid> Added = new List<Liquid>(); public void AddLiquid(Liquid l, float a) { Added.Add(l); } }
 public class Category : UnityEngine.ScriptableObject { public string Description; public UnityEngine.Sprite Icon; }

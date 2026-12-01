@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """Генератор мода: Catalog.Generated.cs, иконки/обложка (PNG), mod.json, EFFECTS.md, ZIP.
 Запуск: python3 -I tools/generate.py   (только стандартная библиотека)"""
-import colorsys, json, math, os, struct, sys, zlib, zipfile
+import glob, colorsys, json, math, os, struct, sys, zlib, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -11,7 +11,7 @@ import effects_spec as spec
 
 MOD_NAME = "Nezerko's 360 Syringes"
 FOLDER = "NezerkoSyringes360"
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 N = 180
 MOD_DIR = os.path.join(ROOT, "build", FOLDER)
 
@@ -67,7 +67,7 @@ def write_catalog(path):
         L.append("            list.Add(new Fx {")
         L.append("                LiquidId = %s, Name = %s," % (cs("NEZERKO " + e["num"]), cs(e["name"])))
         L.append("                Description = %s," % cs(e["desc"]))
-        L.append("                Color = new Color(%.4ff, %.4ff, %.4ff, 1f), Duration = %sf," % (r / 255, g / 255, b / 255, repr(float(e["dur"]))))
+        L.append("                Color = new Color(%.4ff, %.4ff, %.4ff, 1f), Duration = %sf,%s" % (r / 255, g / 255, b / 255, repr(float(e["dur"])), " Toxic = true," if e["section_idx"] == 1 else ""))
         L.append("                Start = %s," % lam(e["start"]))
         L.append("                Tick = %s," % lam(e["tick"]))
         L.append("                End = %s%s });" % (lam(e["end"]), perm_fields(e)))
@@ -222,7 +222,8 @@ def main():
     if os.path.isdir(os.path.join(ROOT, "build")): shutil.rmtree(os.path.join(ROOT, "build"))
     os.makedirs(MOD_DIR)
     shutil.copy(os.path.join(ROOT, "src", "Core.cs"), os.path.join(MOD_DIR, "Core.cs"))
-    shutil.copy(os.path.join(ROOT, "src", "Regrowth.cs"), os.path.join(MOD_DIR, "Regrowth.cs"))
+    for fn in ("Regrowth.cs", "WeaponCore.cs", "WeaponCatalog.cs", "WeaponRuntime.cs"):
+        shutil.copy(os.path.join(ROOT, "src", fn), os.path.join(MOD_DIR, fn))
     write_catalog(os.path.join(MOD_DIR, "Catalog.Generated.cs"))
     for e in effects:
         write(os.path.join(MOD_DIR, "img", "syringe_%s.png" % e["num"]), png_bytes(128, 128, render(128, icon_scene(e))))
@@ -232,12 +233,14 @@ def main():
     mod = {"Name": MOD_NAME, "Author": "nezerko",
            "Description": "360 шприцов: 180 временных (категория Nezerko Syringes) и 180 постоянных вариантов без таймера (категория Nezerko Permanent): лечение, регенерация, баффы силы и стойкости.",
            "ModVersion": VERSION, "GameVersion": "1.28.2", "ThumbnailPath": "thumbnail.png",
-           "EntryPoint": "Mod.Mod", "Tags": [], "Scripts": ["Core.cs", "Regrowth.cs", "Catalog.Generated.cs"],
+           "EntryPoint": "Mod.Mod", "Tags": [], "Scripts": ["Core.cs", "Regrowth.cs", "WeaponCore.cs", "WeaponCatalog.cs", "WeaponRuntime.cs", "Catalog.Generated.cs"],
            "Active": True, "UGCIdentity": None, "CreatorUGCIdentity": None, "AssemblyName": None}
     write(os.path.join(MOD_DIR, "mod.json"), (json.dumps(mod, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
     write_effects_md(os.path.join(ROOT, "EFFECTS.md"))
     shutil.copy(os.path.join(ROOT, "README.ru.md"), os.path.join(MOD_DIR, "README.ru.md"))
     shutil.copy(os.path.join(ROOT, "EFFECTS.md"), os.path.join(MOD_DIR, "EFFECTS.md"))
+    shutil.copy(os.path.join(ROOT, "WEAPONS.md"), os.path.join(MOD_DIR, "WEAPONS.md"))
+    for old in glob.glob(os.path.join(ROOT, "dist", "*.zip")): os.remove(old)
     os.makedirs(os.path.join(ROOT, "dist"), exist_ok=True)
     zpath = os.path.join(ROOT, "dist", "%s-v%s.zip" % (FOLDER, VERSION))
     if os.path.exists(zpath): os.remove(zpath)
@@ -275,7 +278,7 @@ def write_effects_md(path):
           "- Скорость конечностей в постоянных эффектах ограничена (40 ед.), чтобы постоянные силы не разгоняли тело бесконечно.",
           "- Повторный укол тем же постоянным шприцом **позже чем через 5 секунд** снимает эффект (более частые срабатывания игнорируются как продолжение одной инъекции).",
           "- Эффект живёт, пока жив объект человека: после перезагрузки сцены или удаления человека он пропадает.",
-          "- Отращивание оторванных конечностей **не реализовано** ни во временных, ни в постоянных вариантах: лечение работает только на присоединённых конечностях.", "",
+          "- Отделённые части пришивают только три шприца: «Регенерация конечностей», «Ростки», «Отращивание-плюс» (подробности и ограничения — в README, раздел «Возвращение конечностей»); остальные шприцы лечат лишь присоединённые конечности.", "",
           "**Риски:** постоянный урон (`Яд-мини`, `Тонкая кожа` и т. п.) убивает бесконечно; `Неуязвимость` и подобные делают человека неуязвимым навсегда; "
           "несколько постоянных шприцов на одном человеке перезаписывают одни и те же параметры (побеждает последний применённый), для предсказуемости используйте один. "
           "Импульсы `Раздавитель`/`Гильотина`/`Перелом всего` повторяются каждые 20 с.", "",

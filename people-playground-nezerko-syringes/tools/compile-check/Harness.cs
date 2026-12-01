@@ -34,7 +34,7 @@ public static class Harness
         Check(ModAPI.Registered.Select(m => m.NameToOrderByOverride).Distinct().Count() == 360, "360 уникальных ключей сортировки");
         var cats = ModAPI.Registered.GroupBy(m => m.CategoryOverride.name).ToDictionary(g => g.Key, g => g.Count());
         Check(cats.Count == 2 && cats["Nezerko Syringes"] == 180 && cats["Nezerko Permanent"] == 180, "две категории по 180: " + string.Join(",", cats.Select(k => k.Key + "=" + k.Value)));
-        Check(CatalogBehaviour.Inst.Catalog.Categories.Length == 3, "категории созданы ровно по одному разу");
+        Check(CatalogBehaviour.Inst.Catalog.Categories.Length == 4, "категории созданы ровно по одному разу (две шприцев, одна оружия)");
         Check(ModAPI.LiquidIds.Take(180).All(i => System.Text.RegularExpressions.Regex.IsMatch(i, @"^NEZERKO \d{3}$")), "id временных: NEZERKO NNN");
         Check(ModAPI.LiquidIds.Skip(180).All(i => System.Text.RegularExpressions.Regex.IsMatch(i, @"^NEZERKO PERM \d{3}$")), "id постоянных: NEZERKO PERM NNN");
         Check(ModAPI.Registered.Skip(180).All(m => m.NameOverride.Contains("[ПОСТОЯННО]") && m.NameOverride.StartsWith("#P")), "постоянные помечены");
@@ -109,6 +109,7 @@ public static class Harness
             ok++;
         }
         RegrowthTests.Run(checks);
+        WeaponTests.Run();
         Console.WriteLine("OK: поведенческий тест против заглушек пройден: проверок " + checks + ", постоянных эффектов прогнано " + ok);
         return 0;
     }
