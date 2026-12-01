@@ -143,7 +143,7 @@ namespace Mod
                 Rigidbody2D rb = Rb(l);
                 if (rb != null) { gravity[i] = rb.gravityScale; mass[i] = rb.mass; }
                 breaking[i] = l.BreakingThreshold;
-                motor[i] = l.MotorStrength;
+                motor[i] = l.BaseStrength;
                 shot[i] = l.ShotDamageMultiplier;
                 regen[i] = l.RegenerationSpeed;
                 immune[i] = l.ImmuneToDamage;
@@ -186,7 +186,7 @@ namespace Mod
                 Rigidbody2D rb = Rb(l);
                 if (rb != null) { rb.gravityScale = gravity[i]; rb.mass = mass[i]; }
                 l.BreakingThreshold = breaking[i];
-                l.MotorStrength = motor[i];
+                l.BaseStrength = motor[i];
                 l.ShotDamageMultiplier = shot[i];
                 l.RegenerationSpeed = regen[i];
                 l.ImmuneToDamage = immune[i];
@@ -240,9 +240,10 @@ namespace Mod
             for (int i = 0; i < Limbs.Length; i++) { Rigidbody2D rb = Rb(Limbs[i]); if (rb != null) rb.mass = mass[i] * m; }
         }
 
+        // MotorStrength в игре только для чтения (производное от BaseStrength) — меняем BaseStrength.
         public void MotorMul(float m)
         {
-            for (int i = 0; i < Limbs.Length; i++) if (Limbs[i] != null) Limbs[i].MotorStrength = motor[i] * m;
+            for (int i = 0; i < Limbs.Length; i++) if (Limbs[i] != null) Limbs[i].BaseStrength = motor[i] * m;
         }
 
         public void BreakMul(float m)

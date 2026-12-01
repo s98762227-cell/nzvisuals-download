@@ -11,7 +11,7 @@ import effects_spec as spec
 
 MOD_NAME = "Nezerko's 100 Syringes"
 FOLDER = "NezerkoSyringes100"
-VERSION = "1.0"
+VERSION = "1.0.1"
 MOD_DIR = os.path.join(ROOT, "build", FOLDER)
 
 # ---------------- данные ----------------

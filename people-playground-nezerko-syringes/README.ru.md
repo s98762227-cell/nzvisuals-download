@@ -8,7 +8,7 @@
 
 ## Установка
 
-1. Скачайте `NezerkoSyringes100-v1.0.zip`.
+1. Скачайте `NezerkoSyringes100-v1.0.1.zip`.
 2. Распакуйте архив. Получится папка `NezerkoSyringes100` (внутри `mod.json`, `Core.cs`, `Catalog.Generated.cs`, `thumbnail.png`, папка `img/`).
 3. Положите папку **целиком** в каталог модов игры:
    - Windows: `Документы\People Playground\mods\` (или `%USERPROFILE%\Documents\People Playground\mods\`)
@@ -17,6 +17,10 @@
    Итоговый путь: `...\mods\NezerkoSyringes100\mod.json`. Не должно быть лишней вложенности (`mods\NezerkoSyringes100\NezerkoSyringes100\...`).
 4. Запустите игру → меню **Mods** → найдите **Nezerko's 100 Syringes** и включите мод (при запросе разрешите запуск скриптов).
 5. В игре откройте категорию **Chemistry** — шприцы называются `#001 …` … `#100 …`.
+
+## Обновление с версии 1.0
+
+Версия 1.0 не компилировалась в игре (ошибка «`LimbBehaviour.MotorStrength` — доступ только для чтения»). В 1.0.1 запись заменена на `BaseStrength`. Чтобы заменить: закройте игру, **удалите** старую папку `mods\NezerkoSyringes100`, распакуйте туда архив `v1.0.1`, запустите игру и включите мод заново.
 
 ## Как пользоваться
 
@@ -52,6 +56,6 @@ NezerkoSyringes100/
 ```
 python3 -I tools/generate.py        # генерирует build/ и dist/*.zip
 python3 -I tools/verify.py          # проверка структуры, 100 регистраций, 100 иконок
+sh tools/compile-check/run.sh       # компиляция против заглушек + негативный тест read-only MotorStrength (нужен .NET SDK)
 ```
-Компиляция против заглушек: см. `tools/compile-check/` (нужен .NET SDK):
-`dotnet build tools/compile-check/check.csproj -p:ModDir=$PWD/build/NezerkoSyringes100`
+Заглушки в `tools/compile-check/Stubs.cs` — наши собственные, это не библиотеки игры: успешная сборка не заменяет запуск в игре.

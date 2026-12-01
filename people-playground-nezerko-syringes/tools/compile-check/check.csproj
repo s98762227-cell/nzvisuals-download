@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Library</OutputType><Nullable>disable</Nullable>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems><LangVersion>7.3</LangVersion><TreatWarningsAsErrors>false</TreatWarningsAsErrors></PropertyGroup>
-  <ItemGroup><Compile Include="Stubs.cs" /><Compile Include="$(ModDir)/*.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="Stubs.cs" /><Compile Include="$(ModDir)/*.cs" /><Compile Include="NegativeTest.cs" Condition="'$(Neg)'=='1'" /></ItemGroup>
 </Project>

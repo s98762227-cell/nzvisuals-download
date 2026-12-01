@@ -15,6 +15,7 @@ assert n_fx == 100 and len(set(ids)) == 100, (n_fx, len(set(ids)))
 core = z.read(F + "Core.cs").decode("utf-8")
 assert core.count("ModAPI.Register(new Modification()") == 1 and "for (int i = 0; i < all.Count" in core  # цикл по Catalog.All (100)
 assert core.count("ModAPI.RegisterLiquid(") == 1
+assert not re.search(r"\.MotorStrength\s*[-+*/]?=[^=]", core + cat), "MotorStrength в игре read-only"
 imgs = [n for n in names if re.match(F + r"img/syringe_\d{3}\.png$", n)]
 assert len(imgs) == 100
 hashes = set()

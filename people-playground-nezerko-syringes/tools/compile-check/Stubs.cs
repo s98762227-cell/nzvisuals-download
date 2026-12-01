@@ -42,10 +42,14 @@ namespace UnityEngine
 }
 public class PhysicalBehaviour { public UnityEngine.Rigidbody2D rigidbody; }
 public class SkinMaterialHandler { public float AcidProgress, RottenProgress; }
-public class LimbBehaviour : UnityEngine.MonoBehaviour { public PersonBehaviour Person; public PhysicalBehaviour PhysicalBehaviour; public SkinMaterialHandler SkinMaterialHandler;
-    public float Health, InitialHealth, Numbness, BreakingThreshold, MotorStrength, ShotDamageMultiplier, RegenerationSpeed; public bool Broken, ImmuneToDamage;
+public class LimbBehaviour : UnityEngine.MonoBehaviour {
+    // Только для чтения (в игре: MotorStrength — вычисляемое свойство; ошибка CS0200 при присваивании).
+    public PersonBehaviour Person { get; private set; } public PhysicalBehaviour PhysicalBehaviour { get; private set; }
+    public SkinMaterialHandler SkinMaterialHandler { get; private set; } public float MotorStrength { get { return BaseStrength; } }
+    // Записываемые (присваиваются в открытых модах).
+    public float Health, InitialHealth, Numbness, BreakingThreshold, BaseStrength, ShotDamageMultiplier, RegenerationSpeed; public bool Broken, ImmuneToDamage;
     public void HealBone() { } public void Crush() { } public void Slice() { } public void Wince(float f) { } }
-public class PersonBehaviour : UnityEngine.MonoBehaviour { public LimbBehaviour[] Limbs; public float ShockLevel, PainLevel, AdrenalineLevel; }
+public class PersonBehaviour : UnityEngine.MonoBehaviour { public LimbBehaviour[] Limbs { get; private set; } public float ShockLevel, PainLevel, AdrenalineLevel; }
 public class BloodContainer { }
 public abstract class Liquid { public UnityEngine.Color Color; public static Liquid GetLiquid(string id) => null;
     public abstract void OnEnterLimb(LimbBehaviour limb); public abstract void OnUpdate(BloodContainer c); public abstract void OnEnterContainer(BloodContainer c); public abstract void OnExitContainer(BloodContainer c); }
