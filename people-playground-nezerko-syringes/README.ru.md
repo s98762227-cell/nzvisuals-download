@@ -54,7 +54,8 @@ NezerkoSyringes360/
 ├── Core.cs                ядро: регистрация, жидкость, исполнитель эффектов
 ├── Catalog.Generated.cs   180 эффектов (генерируется)
 ├── thumbnail.png          обложка 512×512
-├── img/syringe_001..180.png   иконки шприцов 128×128
+├── img/syringe_001..180.png   иконки временных шприцов 128×128
+├── img/perm_001..180.png      иконки постоянных шприцов
 ├── README.ru.md
 └── EFFECTS.md
 ```
