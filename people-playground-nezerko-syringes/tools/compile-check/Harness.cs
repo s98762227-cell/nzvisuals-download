@@ -108,6 +108,7 @@ public static class Harness
             Check(Time.timeScale == 1f, "время восстановлено #" + (i + 1));
             ok++;
         }
+        RegrowthTests.Run(checks);
         Console.WriteLine("OK: поведенческий тест против заглушек пройден: проверок " + checks + ", постоянных эффектов прогнано " + ok);
         return 0;
     }

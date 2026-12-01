@@ -11,7 +11,7 @@ import effects_spec as spec
 
 MOD_NAME = "Nezerko's 360 Syringes"
 FOLDER = "NezerkoSyringes360"
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 N = 180
 MOD_DIR = os.path.join(ROOT, "build", FOLDER)
 
@@ -222,6 +222,7 @@ def main():
     if os.path.isdir(os.path.join(ROOT, "build")): shutil.rmtree(os.path.join(ROOT, "build"))
     os.makedirs(MOD_DIR)
     shutil.copy(os.path.join(ROOT, "src", "Core.cs"), os.path.join(MOD_DIR, "Core.cs"))
+    shutil.copy(os.path.join(ROOT, "src", "Regrowth.cs"), os.path.join(MOD_DIR, "Regrowth.cs"))
     write_catalog(os.path.join(MOD_DIR, "Catalog.Generated.cs"))
     for e in effects:
         write(os.path.join(MOD_DIR, "img", "syringe_%s.png" % e["num"]), png_bytes(128, 128, render(128, icon_scene(e))))
@@ -231,7 +232,7 @@ def main():
     mod = {"Name": MOD_NAME, "Author": "nezerko",
            "Description": "360 шприцов: 180 временных (категория Nezerko Syringes) и 180 постоянных вариантов без таймера (категория Nezerko Permanent): лечение, регенерация, баффы силы и стойкости.",
            "ModVersion": VERSION, "GameVersion": "1.28.2", "ThumbnailPath": "thumbnail.png",
-           "EntryPoint": "Mod.Mod", "Tags": [], "Scripts": ["Core.cs", "Catalog.Generated.cs"],
+           "EntryPoint": "Mod.Mod", "Tags": [], "Scripts": ["Core.cs", "Regrowth.cs", "Catalog.Generated.cs"],
            "Active": True, "UGCIdentity": None, "CreatorUGCIdentity": None, "AssemblyName": None}
     write(os.path.join(MOD_DIR, "mod.json"), (json.dumps(mod, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
     write_effects_md(os.path.join(ROOT, "EFFECTS.md"))

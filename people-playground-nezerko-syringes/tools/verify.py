@@ -22,6 +22,13 @@ assert '"NEZERKO PERM "' in core and "p.Permanent = true" in core and "p.End = n
 assert len(re.findall(r"if \(fx.Permanent\)|Fx.Permanent", core)) >= 3, "ветки постоянного режима"
 assert "NezerkoFill" in core and "syringe.AddLiquid(liquid, syringe.Limits.y)" in core, "заполнение"
 assert core.count("IsDismembered") >= 1
+reg = z.read(F + "Regrowth.cs").decode("utf-8")
+modjson = json.loads(z.read(F + "mod.json").decode("utf-8"))
+assert modjson["Scripts"] == ["Core.cs", "Regrowth.cs", "Catalog.Generated.cs"], "Scripts"
+assert "class NezerkoRegrowth" in reg and "isDisintegrated" in reg and "AddComponent<HingeJoint2D>" in reg and "referenceAngle =" not in reg
+assert cat.count("c.Reattach(") == 3 and "void Reattach(" in core, "три шприца возвращают части"
+# в ZIP не должно быть чужих бинарников и декомпилированного кода игры
+assert not [n for n in names if n.lower().endswith((".dll", ".exe", ".so", ".pdb"))], "в ZIP попали бинарники"
 imgs = [n for n in names if re.match(F + r"img/syringe_\d{3}\.png$", n)]
 assert len(imgs) == 180
 hashes = set()

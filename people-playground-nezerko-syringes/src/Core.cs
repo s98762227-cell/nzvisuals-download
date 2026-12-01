@@ -1,4 +1,4 @@
-// Nezerko's 180 Syringes - ядро мода (ручной код). Каталог эффектов: Catalog.Generated.cs (генерируется tools/generate.py).
+// Nezerko's 360 Syringes - ядро мода (ручной код). Каталог эффектов: Catalog.Generated.cs (генерируется tools/generate.py).
 // Используются только API, встречающиеся в открытых примерах модов People Playground
 // (ModAPI.Register / Modification / RegisterLiquid / LoadSprite / Liquid / SyringeBehaviour / LimbBehaviour / PersonBehaviour).
 using System;
@@ -287,7 +287,7 @@ namespace Mod
                 if (l == null) continue;
                 Rigidbody2D rb = Rb(l);
                 if (rb != null) { rb.gravityScale = gravity[i]; rb.mass = mass[i]; }
-                l.BreakingThreshold = breaking[i];
+                if (!NezerkoRegrowth.WasRevived(l)) l.BreakingThreshold = breaking[i]; // у «оживлённой» части снимок (0) устарел
                 l.BaseStrength = motor[i];
                 l.ShotDamageMultiplier = shot[i];
                 l.RegenerationSpeed = regen[i];
@@ -335,6 +335,14 @@ namespace Mod
         // ---- лечение/регенерация (члены из открытых модов: HealBone, CirculationBehaviour.HealBleeding, BruiseCount, *WoundCount, *Progress) ----
         // Не трогает отделённые части (IsDismembered): API для их повторного присоединения в примерах не найден.
         public static bool Attached(LimbBehaviour l) { return l != null && !l.IsDismembered; }
+
+        // Возвращение отделённых частей (см. Regrowth.cs): просит NezerkoRegrowth подтянуть и пришить части по одной.
+        // reviveHidden — разрешить «оживлять» части, которые игра спрятала при разрушении (isDisintegrated).
+        public void Reattach(bool reviveHidden)
+        {
+            NezerkoRegrowth r = NezerkoRegrowth.For(P);
+            if (r != null) r.Request(reviveHidden);
+        }
 
         // Плавное лечение: прибавка здоровья всем присоединённым конечностям.
         public void Mend(float amount)
