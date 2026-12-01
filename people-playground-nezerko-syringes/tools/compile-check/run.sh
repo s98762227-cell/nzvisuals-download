@@ -1,7 +1,7 @@
 #!/bin/sh
 # Компиляция мода против ЗАГЛУШЕК (не настоящих библиотек игры) + негативный тест на read-only MotorStrength.
 set -e
-D="$(cd "$(dirname "$0")" && pwd)"; MOD="$D/../../build/NezerkoSyringes100"
+D="$(cd "$(dirname "$0")" && pwd)"; MOD="$D/../../build/NezerkoSyringes180"
 dotnet build "$D/check.csproj" -p:ModDir="$MOD" -o /tmp/ppg-cc -v q --nologo 2>&1 | grep -E "error|Warn|Error" || true
 dotnet build "$D/check.csproj" -p:ModDir="$MOD" -o /tmp/ppg-cc -v q --nologo >/dev/null
 echo "OK: мод компилируется против заглушек"

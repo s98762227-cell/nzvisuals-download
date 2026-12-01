@@ -9,9 +9,10 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import effects_spec as spec
 
-MOD_NAME = "Nezerko's 100 Syringes"
-FOLDER = "NezerkoSyringes100"
-VERSION = "1.0.1"
+MOD_NAME = "Nezerko's 180 Syringes"
+FOLDER = "NezerkoSyringes180"
+VERSION = "1.1.0"
+N = 180
 MOD_DIR = os.path.join(ROOT, "build", FOLDER)
 
 # ---------------- данные ----------------
@@ -21,9 +22,9 @@ for item in spec.S:
         cur = item[1]; sections.append(cur); continue
     name, desc, dur, start, tick, end = item
     effects.append(dict(name=name, desc=desc, dur=dur, start=start, tick=tick, end=end, section=cur))
-assert len(effects) == 100, len(effects)
-assert len({e["name"] for e in effects}) == 100, "имена не уникальны"
-assert len({(e["start"], e["tick"], e["end"], e["dur"]) for e in effects}) == 100, "эффекты дублируются"
+assert len(effects) == N, len(effects)
+assert len({e["name"] for e in effects}) == N, "имена не уникальны"
+assert len({(e["start"], e["tick"], e["end"], e["dur"]) for e in effects}) == N, "эффекты дублируются"
 
 def hue_color(i):
     h = (i * 0.61803398875) % 1.0
@@ -35,7 +36,7 @@ for i, e in enumerate(effects):
     e["rgb"] = hue_color(i)
     e["num"] = "%03d" % (i + 1)
     e["section_idx"] = sections.index(e["section"])
-assert len({e["rgb"] for e in effects}) == 100
+assert len({e["rgb"] for e in effects}) == N
 
 def cs(s): return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 def lam(body): return "null" if not body.strip() else "c => { %s }" % body
@@ -142,7 +143,11 @@ def section_badge(sec, x, y, bx, by, r):
     if sec == 4: return abs(dx) + abs(dy) <= 0.9                               # ромб
     if sec == 5: return (dx < 0) != (dy < -0.0) or d < 0.2                     # половинки
     if sec == 6: return d > 0.7 or (abs(dx) < 0.1 and -0.6 < dy < 0.1) or (abs(dy) < 0.1 and 0 < dx < 0.5)  # часы
-    return abs(abs(dx) - abs(dy)) < 0.25                                       # X
+    if sec == 7: return abs(abs(dx) - abs(dy)) < 0.25                          # X
+    if sec == 8: return d > 0.6 or (abs(dx) < 0.2 and abs(dy) < 0.6) or (abs(dy) < 0.2 and abs(dx) < 0.6)  # плюс в кольце
+    if sec == 9: return (abs(dx) < 0.85 and (0.0 < dy + abs(dx) * 0.9 - 0.1 < 0.45 or 0.5 < dy + abs(dx) * 0.9 - 0.1 < 0.95)) and dy > -0.9  # двойная стрелка
+    if sec == 10: return d < 0.85 and (dx < -0.1 or d < 0.35)                  # щит-полукруг
+    return abs(dx) < 0.18 or abs(dy) < 0.18 or abs(abs(dx) - abs(dy)) < 0.12   # звезда
 
 def icon_scene(e):
     rgb = e["rgb"]; idx = int(e["num"]); sec = e["section_idx"]
@@ -167,7 +172,7 @@ def cover_scene(x, y):
     s = syringe_layers(x, y, 0.5, 0.30, 1.3, math.radians(-35), 0.7, (60, 220, 160))
     if s: out = over(out, s)
     X, Y = int(x * 512), int(y * 512)
-    if text_hit("100", X, Y, 150, 262, 24): out = over(out, (255, 255, 255, 1.0))
+    if text_hit("180", X, Y, 150, 262, 24): out = over(out, (255, 255, 255, 1.0))
     if text_hit("NEZERKO", X, Y, 100, 378, 8): out = over(out, (255, 214, 90, 1.0))
     return out
 
@@ -177,10 +182,10 @@ def cover_with_grid():
         out = base(x, y)
         if out[3] <= 0: return out
         X, Y = int(x * 512), int(y * 512)
-        # 100 точек: 20 колонок x 5 рядов
-        col, row = (X - 52) // 20, (Y - 430) // 14
-        if 0 <= col < 20 and 0 <= row < 5 and (X - 52) % 20 < 15 and (Y - 430) % 14 < 10:
-            out = over(out, effects[row * 20 + col]["rgb"] + (1.0,))
+        # 180 точек: 30 колонок x 6 рядов
+        col, row = (X - 56) // 13, (Y - 428) // 12
+        if 0 <= col < 30 and 0 <= row < 6 and (X - 56) % 13 < 9 and (Y - 428) % 12 < 8:
+            out = over(out, effects[row * 30 + col]["rgb"] + (1.0,))
         return out
     return scene
 
@@ -199,7 +204,7 @@ def main():
         write(os.path.join(MOD_DIR, "img", "syringe_%s.png" % e["num"]), png_bytes(128, 128, render(128, icon_scene(e))))
     write(os.path.join(MOD_DIR, "thumbnail.png"), png_bytes(512, 512, render(512, cover_with_grid(), ss=1)))
     mod = {"Name": MOD_NAME, "Author": "nezerko",
-           "Description": "100 разных шприцов с уникальными эффектами и иконками. Категория: Chemistry.",
+           "Description": "180 разных шприцов с уникальными эффектами и иконками: лечение, регенерация, баффы силы и стойкости. Отдельная категория Nezerko Syringes.",
            "ModVersion": VERSION, "GameVersion": "1.28.2", "ThumbnailPath": "thumbnail.png",
            "EntryPoint": "Mod.Mod", "Tags": [], "Scripts": ["Core.cs", "Catalog.Generated.cs"],
            "Active": True, "UGCIdentity": None, "CreatorUGCIdentity": None, "AssemblyName": None}
@@ -220,8 +225,8 @@ def main():
     print("OK", zpath, os.path.getsize(zpath))
 
 def write_effects_md(path):
-    L = ["# Каталог эффектов — Nezerko's 100 Syringes", "",
-         "Все шприцы лежат в категории **Chemistry**, называются `#001 …` — `#100 …` и сортируются по номеру. "
+    L = ["# Каталог эффектов — Nezerko's 180 Syringes", "",
+         "Все шприцы лежат в собственной категории **Nezerko Syringes** (если игра не даст её создать — запасной вариант **Chemistry**), называются `#001 …` — `#180 …`, спавнятся уже заполненными своей жидкостью и сортируются по номеру. "
          "Эффект срабатывает, когда жидкость шприца попадает в тело человека; повторный укол продлевает уже идущий эффект. "
          "Длительность — в секундах реального времени, 0 — мгновенный эффект. После окончания параметры тела возвращаются к исходным.", ""]
     for si, s in enumerate(sections):

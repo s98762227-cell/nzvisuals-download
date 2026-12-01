@@ -1,16 +1,33 @@
-// Nezerko's 100 Syringes - ядро мода (ручной код). Каталог эффектов: Catalog.Generated.cs (генерируется tools/generate.py).
+// Nezerko's 180 Syringes - ядро мода (ручной код). Каталог эффектов: Catalog.Generated.cs (генерируется tools/generate.py).
 // Используются только API, встречающиеся в открытых примерах модов People Playground
 // (ModAPI.Register / Modification / RegisterLiquid / LoadSprite / Liquid / SyringeBehaviour / LimbBehaviour / PersonBehaviour).
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace Mod
 {
     public class Mod
     {
+        public const string CategoryName = "Nezerko Syringes";
+
         public static void Main()
         {
+            // Собственная категория мода (приём из генератора PPG-Mod-Creator, см. README).
+            // Если создать её не удалось — шприцы остаются в стандартной категории Chemistry, мод продолжает работать.
+            Category category = null;
+            try
+            {
+                CategoryBuilder.Create(CategoryName, "180 шприцов nezerko: лечение, регенерация, баффы силы и не только.", ModAPI.LoadSprite("thumbnail.png"));
+                category = ModAPI.FindCategory(CategoryName);
+            }
+            catch (Exception e)
+            {
+                Debug.Log("[Nezerko] не удалось создать категорию: " + e.Message);
+            }
+            if (category == null) category = ModAPI.FindCategory("Chemistry");
+
             List<Fx> all = Catalog.All;
             for (int i = 0; i < all.Count; i++)
             {
@@ -26,7 +43,7 @@ namespace Mod
                     NameOverride = "#" + number + " " + fx.Name,
                     NameToOrderByOverride = "nezerko" + number,
                     DescriptionOverride = fx.Description + " (автор: nezerko)",
-                    CategoryOverride = ModAPI.FindCategory("Chemistry"),
+                    CategoryOverride = category,
                     ThumbnailOverride = ModAPI.LoadSprite("img/syringe_" + number + ".png"),
                     AfterSpawn = (Instance) =>
                     {
@@ -34,6 +51,26 @@ namespace Mod
                         fill.LiquidId = liquidId;
                     }
                 });
+            }
+        }
+    }
+
+    public static class CategoryBuilder
+    {
+        public static void Create(string name, string description, Sprite icon)
+        {
+            CatalogBehaviour manager = UnityEngine.Object.FindObjectOfType<CatalogBehaviour>();
+            if (manager.Catalog.Categories.FirstOrDefault((Category c) => c.name == name) == null)
+            {
+                Category category = ScriptableObject.CreateInstance<Category>();
+                category.name = name;
+                category.Description = description;
+                category.Icon = icon;
+                Category[] old = manager.Catalog.Categories;
+                Category[] fresh = new Category[old.Length + 1];
+                for (int i = 0; i < old.Length; i++) fresh[i] = old[i];
+                fresh[fresh.Length - 1] = category;
+                manager.Catalog.Categories = fresh;
             }
         }
     }
@@ -223,6 +260,94 @@ namespace Mod
         public void Heal(float amount)
         {
             foreach (LimbBehaviour l in Limbs) if (l != null) l.Health = Mathf.Min(l.InitialHealth, l.Health + amount);
+        }
+
+        // ---- лечение/регенерация (члены из открытых модов: HealBone, CirculationBehaviour.HealBleeding, BruiseCount, *WoundCount, *Progress) ----
+        // Не трогает отделённые части (IsDismembered): API для их повторного присоединения в примерах не найден.
+        public static bool Attached(LimbBehaviour l) { return l != null && !l.IsDismembered; }
+
+        // Плавное лечение: прибавка здоровья всем присоединённым конечностям.
+        public void Mend(float amount)
+        {
+            foreach (LimbBehaviour l in Limbs) if (Attached(l)) l.Health = Mathf.Min(l.InitialHealth, l.Health + amount);
+        }
+
+        // Чем сильнее повреждена конечность (вплоть до нуля здоровья), тем быстрее она восстанавливается.
+        public void Regrow(float amount)
+        {
+            foreach (LimbBehaviour l in Limbs)
+            {
+                if (!Attached(l) || l.InitialHealth <= 0f) continue;
+                float missing = 1f - Mathf.Clamp01(l.Health / l.InitialHealth);
+                l.Health = Mathf.Min(l.InitialHealth, l.Health + amount * (1f + 3f * missing));
+            }
+        }
+
+        // Срастить сломанные кости.
+        public void Bones()
+        {
+            foreach (LimbBehaviour l in Limbs) if (Attached(l) && l.Broken) l.HealBone();
+        }
+
+        // Остановить кровотечение и уменьшить на единицу раны и синяки.
+        public void Wounds()
+        {
+            foreach (LimbBehaviour l in Limbs)
+            {
+                if (!Attached(l)) continue;
+                l.CirculationBehaviour.HealBleeding();
+                if (l.CirculationBehaviour.StabWoundCount > 0) l.CirculationBehaviour.StabWoundCount--;
+                if (l.CirculationBehaviour.GunshotWoundCount > 0) l.CirculationBehaviour.GunshotWoundCount--;
+                if (l.BruiseCount > 0) l.BruiseCount--;
+            }
+        }
+
+        // Смыть ожоги, кислоту и гниение кожи.
+        public void Clean(float amount)
+        {
+            foreach (LimbBehaviour l in Limbs)
+            {
+                if (!Attached(l)) continue;
+                l.PhysicalBehaviour.BurnProgress = Mathf.Max(0f, l.PhysicalBehaviour.BurnProgress - amount);
+                l.SkinMaterialHandler.AcidProgress = Mathf.Max(0f, l.SkinMaterialHandler.AcidProgress - amount);
+                l.SkinMaterialHandler.RottenProgress = Mathf.Max(0f, l.SkinMaterialHandler.RottenProgress - amount);
+            }
+        }
+
+        // Конечности, упавшие ниже порога, поднять до заданной доли здоровья.
+        public void Rescue(float below, float to)
+        {
+            foreach (LimbBehaviour l in Limbs)
+                if (Attached(l) && l.Health < l.InitialHealth * below) l.Health = l.InitialHealth * to;
+        }
+
+        public void FullRecover()
+        {
+            foreach (LimbBehaviour l in Limbs)
+            {
+                if (!Attached(l)) continue;
+                l.HealBone();
+                l.CirculationBehaviour.HealBleeding();
+                l.Health = l.InitialHealth;
+                l.Numbness = 0f;
+                l.BruiseCount = 0;
+                l.CirculationBehaviour.StabWoundCount = 0;
+                l.CirculationBehaviour.GunshotWoundCount = 0;
+            }
+            Clean(1f);
+        }
+
+        // Прибавка к RegenerationSpeed (единицы в игре не документированы; эффекты дополнительно лечат через Mend/Regrow).
+        public void RegenAdd(float a)
+        {
+            for (int i = 0; i < Limbs.Length; i++) if (Limbs[i] != null) Limbs[i].RegenerationSpeed = regen[i] + a;
+        }
+
+        // Усиление моторов только у частей тела, чьё имя содержит подстроку (Arm, Leg, Head, Body, Foot ...).
+        public void MotorPart(string part, float m)
+        {
+            for (int i = 0; i < Limbs.Length; i++)
+                if (Limbs[i] != null && Limbs[i].name.Contains(part)) Limbs[i].BaseStrength = motor[i] * m;
         }
 
         public void Hurt(float amount)
