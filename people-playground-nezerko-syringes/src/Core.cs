@@ -56,7 +56,7 @@ namespace Mod
 
                 ModAPI.RegisterLiquid(liquidId, new NezerkoLiquid(fx));
 
-                ModAPI.Register(new Modification()
+                ModAPI.Register(new SpawnableModification()
                 {
                     OriginalItem = ModAPI.FindSpawnable("Empty Syringe"),
                     NameOverride = "#" + prefix + number + " " + fx.Name,

@@ -8,13 +8,13 @@ z = zipfile.ZipFile(zp); assert z.testzip() is None
 names = z.namelist(); F = "NezerkoSyringes360/"
 assert all(n.startswith(F) for n in names)
 mod = json.loads(z.read(F + "mod.json").decode("utf-8"))
-assert mod["Author"] == "nezerko" and mod["EntryPoint"] == "Mod.Mod" and mod["GameVersion"].startswith("1.28.2")
+assert mod["Author"] == "nezerko" and mod["EntryPoint"] == "Mod.Mod" and mod["GameVersion"].startswith("1.28.54")
 for s in mod["Scripts"] + [mod["ThumbnailPath"]]: assert F + s in names, s
 cat = z.read(F + "Catalog.Generated.cs").decode("utf-8")
 n_fx = cat.count("list.Add(new Fx"); ids = re.findall(r'LiquidId = "(NEZERKO \d{3})"', cat)
 assert n_fx == 180 and len(set(ids)) == 180, (n_fx, len(set(ids)))
 core = z.read(F + "Core.cs").decode("utf-8")
-assert core.count("ModAPI.Register(new Modification()") == 1 and "for (int i = 0; i < all.Count" in core  # общий цикл RegisterAll
+assert core.count("ModAPI.Register(new SpawnableModification()") == 1 and "for (int i = 0; i < all.Count" in core  # общий цикл RegisterAll
 assert core.count("RegisterAll(") == 3 and "RegisterAll(Catalog.All, timed" in core and "MakePermanentCatalog(Catalog.All), permanent" in core  # 180 + 180
 assert core.count("ModAPI.RegisterLiquid(") == 1
 assert not re.search(r"\.MotorStrength\s*[-+*/]?=[^=]", core + cat), "MotorStrength в игре read-only"
@@ -30,7 +30,7 @@ assert "class NezerkoRegrowth" in reg and "isDisintegrated" in reg and "AddCompo
 assert cat.count("c.Reattach(") == 3 and "void Reattach(" in core, "три шприца возвращают части"
 wc = z.read(F + "WeaponCore.cs").decode("utf-8"); wcat = z.read(F + "WeaponCatalog.cs").decode("utf-8"); wr = z.read(F + "WeaponRuntime.cs").decode("utf-8")
 assert "class WeaponTank" in wc and "class ShotLedger" in wc and "class WeaponBrain" in wc and "CirculationBehaviour.AddLiquid" in wc.replace("limb.CirculationBehaviour.AddLiquid", "CirculationBehaviour.AddLiquid")
-assert 'Resources.LoadAll<SpawnableAsset>("SpawnableAssets")' in wcat and "ModAPI.Register(new Modification()" in wcat and "OriginalItem = a" in wcat, "варианты оружия строятся по каталогу игры"
+assert 'Resources.LoadAll<SpawnableAsset>("SpawnableAssets")' in wcat and "ModAPI.Register(new SpawnableModification()" in wcat and "OriginalItem = a" in wcat, "варианты оружия строятся по каталогу игры"
 assert "ModAPI.OnGunShot" in wr and "BulletEntryEvent" in wr and "void Lodged(Stabbing" in wr and "OnCollisionEnter2D" in wr and "SpriteMask" in wr and "ContextMenuButton" not in wr and "activateDirect" in wr and "IgnoreUse" in wr and "ContextMenuButton" not in wcat, "точки API игры"
 assert "WeaponCatalog.Register(" in core and "NezerkoWeapon.Init()" in core and cat.count("Toxic = true") == 12, "оружие подключено, 12 ядовитых эффектов"
 assert "WEAPONS.md" in " ".join(names) and "Nezerko Weapons" in z.read(F + "WEAPONS.md").decode("utf-8")

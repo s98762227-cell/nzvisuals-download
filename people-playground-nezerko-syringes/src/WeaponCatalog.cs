@@ -96,7 +96,7 @@ namespace Mod
                 SpawnableAsset a = picked[i].Key;
                 WeaponKind kind = picked[i].Value;
                 (kind == WeaponKind.Firearm ? Firearms : kind == WeaponKind.MachineGun ? MachineGuns : Melee).Add(a.name);
-                ModAPI.Register(new Modification()
+                ModAPI.Register(new SpawnableModification()
                 {
                     OriginalItem = a,
                     NameOverride = NamePrefix + a.name + NameSuffix,

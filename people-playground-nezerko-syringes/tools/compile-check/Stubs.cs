@@ -3,6 +3,7 @@
 // не доказывает совместимость с People Playground 1.28.2a.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 namespace UnityEngine
 {
     public struct Vector2 { public float x, y; public Vector2(float x, float y) { this.x = x; this.y = y; }
@@ -89,11 +90,12 @@ namespace UnityEngine
 public struct SharpAxis { public UnityEngine.Vector2 Axis; }
 public class PhysicalProperties { public bool Sharp; public SharpAxis[] SharpAxes; }
 public class PhysicalBehaviour : UnityEngine.MonoBehaviour { public PhysicalProperties Properties; public UnityEngine.Rigidbody2D rigidbody = new UnityEngine.Rigidbody2D { mass = 1f, gravityScale = 1f }; public float BurnProgress; public bool isDisintegrated; }
-public class ConnectedNodeBehaviour : UnityEngine.MonoBehaviour { public List<ConnectedNodeBehaviour> ConnectionsList = new List<ConnectedNodeBehaviour>();
-    public void AddConnection(ConnectedNodeBehaviour o) { ConnectionsList.Add(o); o.ConnectionsList.Add(this); } }
+public class ConnectedNodeBehaviour : UnityEngine.MonoBehaviour { public ConnectedNodeBehaviour[] Connections = new ConnectedNodeBehaviour[0]; // как в игре: массив, при отрыве слот обнуляется
+    public void TestLink(ConnectedNodeBehaviour o) { Connections = Connections.Concat(new[] { o }).ToArray(); o.Connections = o.Connections.Concat(new[] { this }).ToArray(); }
+    public void TestUnlink(ConnectedNodeBehaviour o) { for (int i = 0; i < Connections.Length; i++) if (Connections[i] == o) Connections[i] = null; for (int i = 0; i < o.Connections.Length; i++) if (o.Connections[i] == this) o.Connections[i] = null; } }
 public class GoreStringBehaviour : UnityEngine.MonoBehaviour { public UnityEngine.Rigidbody2D Other; public bool JointDestroyed; public void DestroyJoint() { JointDestroyed = true; } }
-public class CirculationBehaviour { public int StabWoundCount, GunshotWoundCount, BleedingPointCount; public float BleedingRate; public List<KeyValuePair<Liquid, float>> Injected = new List<KeyValuePair<Liquid, float>>(); public float AddLiquid(Liquid l, float a) { Injected.Add(new KeyValuePair<Liquid, float>(l, a)); return a; } public CirculationBehaviour Source; public List<CirculationBehaviour> PushesToList = new List<CirculationBehaviour>(); public bool IsDisconnected; public int Healed; public void HealBleeding() { Healed++; } }
-public class SkinMaterialHandler { public float AcidProgress, RottenProgress; public List<SkinMaterialHandler> adjacentLimbsList = new List<SkinMaterialHandler>(); }
+public class CirculationBehaviour { public int StabWoundCount, GunshotWoundCount, BleedingPointCount; public float BleedingRate; public List<KeyValuePair<Liquid, float>> Injected = new List<KeyValuePair<Liquid, float>>(); public float AddLiquid(Liquid l, float a) { Injected.Add(new KeyValuePair<Liquid, float>(l, a)); return a; } public CirculationBehaviour Source; public CirculationBehaviour[] PushesTo = new CirculationBehaviour[0]; public bool IsDisconnected; public int Healed; public void HealBleeding() { Healed++; } }
+public class SkinMaterialHandler { public float AcidProgress, RottenProgress; public SkinMaterialHandler[] adjacentLimbs = new SkinMaterialHandler[0]; }
 public class SpawnableAsset : UnityEngine.ScriptableObject { public UnityEngine.GameObject Prefab; public Category Category; public bool VisibleInCatalog = true; }
 public class Cartridge { }
 public class CanShoot : UnityEngine.MonoBehaviour { }
@@ -115,9 +117,8 @@ public class LimbBehaviour : UnityEngine.MonoBehaviour {
     public float Health, InitialHealth, Numbness, BreakingThreshold, BaseStrength, ShotDamageMultiplier, RegenerationSpeed; public bool Broken, ImmuneToDamage; public int BruiseCount;
     public static LimbBehaviour Make(PersonBehaviour p, string nm, UnityEngine.GameObject go) { var l = new LimbBehaviour(); l.name = nm; l.gameObject = go; go.name = nm; go.Components.Add(l); l.Person = p; l.PhysicalBehaviour = new PhysicalBehaviour(); l.PhysicalBehaviour.rigidbody.gameObject = go; go.Components.Add(l.PhysicalBehaviour.rigidbody); l.SkinMaterialHandler = new SkinMaterialHandler(); l.CirculationBehaviour = new CirculationBehaviour(); l.NodeBehaviour = go.AddComponent<ConnectedNodeBehaviour>(); l.InitialHealth = 100f; l.Health = 100f; l.BreakingThreshold = 1f; l.BaseStrength = 1f; l.ShotDamageMultiplier = 1f; return l; }
     public void HealBone() { Broken = false; } public void Crush() { } public void Slice() { } public void Wince(float f) { } public void SetupJoint() { SetupCalls++; if (Joint != null && Joint.useLimits) { } }
-    public List<LimbBehaviour> AllConnectedLimbs() { var res = new List<LimbBehaviour>(ConnectedLimbs); for (int i = 0; i < res.Count; i++) foreach (var c in res[i].ConnectedLimbs) if (!res.Contains(c)) res.Add(c); res.Remove(this); return res; } }
+}
 public class PersonBehaviour : UnityEngine.MonoBehaviour { public List<LimbBehaviour> LimbsList = new List<LimbBehaviour>(); public LimbBehaviour[] Limbs { get { return LimbsList.ToArray(); } }
-    public List<LimbBehaviour> Heads = new List<LimbBehaviour>(); public LimbBehaviour Head;
     public static PersonBehaviour Make(int n) { var go = new UnityEngine.GameObject(); var p = go.AddComponent<PersonBehaviour>(); for (int i = 0; i < n; i++) { var lg = new UnityEngine.GameObject(); go.AddChild(lg); p.LimbsList.Add(LimbBehaviour.Make(p, i % 2 == 0 ? "UpperArm" : "UpperLeg", lg)); } return p; } public float ShockLevel, PainLevel, AdrenalineLevel; }
 public class BloodContainer { }
 public abstract class Liquid { public UnityEngine.Color Color; public static Dictionary<string, Liquid> Registry = new Dictionary<string, Liquid>(); public static string GetIdentity(Liquid l) { foreach (var kv in Registry) if (kv.Value == l) return kv.Key; return null; } public static Liquid GetLiquid(string id) { Liquid l; return Registry.TryGetValue(id, out l) ? l : null; }
@@ -126,12 +127,12 @@ public class SyringeBehaviour : UnityEngine.MonoBehaviour { public UnityEngine.V
 public class Category : UnityEngine.ScriptableObject { public string Description; public UnityEngine.Sprite Icon; }
 public class Catalog { public Category[] Categories; }
 public class CatalogBehaviour : UnityEngine.MonoBehaviour { public Catalog Catalog = new Catalog { Categories = new Category[] { new Category { name = "Chemistry" } } }; public static CatalogBehaviour Inst = new CatalogBehaviour(); }
-public class Modification { public SpawnableAsset OriginalItem; public string NameOverride, NameToOrderByOverride, DescriptionOverride; public Category CategoryOverride;
+public class SpawnableModification { public SpawnableAsset OriginalItem; public string NameOverride, NameToOrderByOverride, DescriptionOverride; public Category CategoryOverride;
     public UnityEngine.Sprite ThumbnailOverride; public Action<UnityEngine.GameObject> AfterSpawn; }
 public static class ModAPI {
-    public static List<Modification> Registered = new List<Modification>(); public static List<string> LiquidIds = new List<string>();
+    public static List<SpawnableModification> Registered = new List<SpawnableModification>(); public static List<string> LiquidIds = new List<string>();
     public static SpawnableAsset FindSpawnable(string s) => new SpawnableAsset();
     public static Category FindCategory(string s) { foreach (Category c in CatalogBehaviour.Inst.Catalog.Categories) if (c.name == s) return c; return null; }
     public static UnityEngine.Sprite LoadSprite(string p) { LoadedSprites.Add(p); return new UnityEngine.Sprite(); } public static List<string> LoadedSprites = new List<string>();
-    public static void Register(Modification m) { Registered.Add(m); }
+    public static void Register(SpawnableModification m) { Registered.Add(m); }
     public static void RegisterLiquid(string id, Liquid l) { LiquidIds.Add(id); Liquid.Registry[id] = l; } }

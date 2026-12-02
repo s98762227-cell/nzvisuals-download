@@ -249,8 +249,7 @@ namespace Mod
             if (arrived) { next = pos; nextAngle = angle; }
             float turn = Mathf.DeltaAngle(fromAngle, nextAngle);
             Quaternion q = Quaternion.Euler(0f, 0f, turn);
-            List<LimbBehaviour> group = new List<LimbBehaviour>(l.AllConnectedLimbs());
-            group.Add(l);
+            List<LimbBehaviour> group = Group(l);
             for (int i = 0; i < group.Count; i++)
             {
                 Rigidbody2D b = FxRunner.Rb(group[i]);
@@ -264,6 +263,36 @@ namespace Mod
             return arrived;
         }
 
+        // В версии 1.28.54 связи — массивы (игра при отрыве обнуляет слот в Connections, остальные массивы не трогает).
+        // Добавляет элемент, если его нет: сначала занимает пустой слот, иначе удлиняет массив.
+        static T[] AddUnique<T>(T[] arr, T item) where T : class
+        {
+            if (arr == null) return new T[] { item };
+            int empty = -1;
+            for (int i = 0; i < arr.Length; i++)
+            {
+                if (ReferenceEquals(arr[i], item)) return arr;
+                if (Dead(arr[i]) && empty < 0) empty = i;
+            }
+            if (empty >= 0) { arr[empty] = item; return arr; }
+            T[] n = new T[arr.Length + 1];
+            System.Array.Copy(arr, n, arr.Length);
+            n[arr.Length] = item;
+            return n;
+        }
+
+        static bool Dead(object o) { UnityEngine.Object u = o as UnityEngine.Object; return o == null || (u != null && !u); }
+
+        // Часть и всё, что к ней присоединено (обход по ConnectedLimbs), часть первой.
+        static List<LimbBehaviour> Group(LimbBehaviour root)
+        {
+            List<LimbBehaviour> res = new List<LimbBehaviour> { root };
+            for (int i = 0; i < res.Count; i++)
+                foreach (LimbBehaviour m in res[i].ConnectedLimbs)
+                    if (m != null && !res.Contains(m)) res.Add(m);
+            return res;
+        }
+
         // Присоединение: те же связи, что игра рвёт при отрыве (сустав, списки соседей, узел, кровоток).
         public static void Connect(LimbBehaviour l, LimbLink k)
         {
@@ -275,19 +304,15 @@ namespace Mod
 
             CirculationBehaviour c = l.CirculationBehaviour;
             c.Source = parent.CirculationBehaviour;
-            if (!parent.CirculationBehaviour.PushesToList.Contains(c)) parent.CirculationBehaviour.PushesToList.Add(c);
-            if (!l.NodeBehaviour.ConnectionsList.Contains(parent.NodeBehaviour)) l.NodeBehaviour.AddConnection(parent.NodeBehaviour);
+            parent.CirculationBehaviour.PushesTo = AddUnique(parent.CirculationBehaviour.PushesTo, c);
+            l.NodeBehaviour.Connections = AddUnique(l.NodeBehaviour.Connections, parent.NodeBehaviour);
+            parent.NodeBehaviour.Connections = AddUnique(parent.NodeBehaviour.Connections, l.NodeBehaviour);
             if (!l.ConnectedLimbs.Contains(parent)) l.ConnectedLimbs.Add(parent);
             if (!parent.ConnectedLimbs.Contains(l)) parent.ConnectedLimbs.Add(l);
-            if (!l.SkinMaterialHandler.adjacentLimbsList.Contains(parent.SkinMaterialHandler)) l.SkinMaterialHandler.adjacentLimbsList.Add(parent.SkinMaterialHandler);
-            if (!parent.SkinMaterialHandler.adjacentLimbsList.Contains(l.SkinMaterialHandler)) parent.SkinMaterialHandler.adjacentLimbsList.Add(l.SkinMaterialHandler);
+            l.SkinMaterialHandler.adjacentLimbs = AddUnique(l.SkinMaterialHandler.adjacentLimbs, parent.SkinMaterialHandler);
+            parent.SkinMaterialHandler.adjacentLimbs = AddUnique(parent.SkinMaterialHandler.adjacentLimbs, l.SkinMaterialHandler);
             c.IsDisconnected = false;
             if (!l.HasBrain && l.NearestLimbToBrain == null) l.NearestLimbToBrain = parent;
-            if (l.HasBrain && person != null)
-            {
-                if (!person.Heads.Contains(l)) person.Heads.Add(l);
-                if (person.Head == null || person.Head.IsDismembered) person.Head = l;
-            }
 
             HingeJoint2D j = l.gameObject.AddComponent<HingeJoint2D>();
             j.anchor = k.Anchor;

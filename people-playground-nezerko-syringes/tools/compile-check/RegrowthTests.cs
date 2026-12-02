@@ -36,9 +36,9 @@ public static class RegrowthTests
             j.useLimits = true; j.limits = new JointAngleLimits2D { min = -30f * i, max = 60f }; j.enableCollision = false;
             l.Joint = j; l.HasJoint = true; l.OriginalJointLimits = new Vector2(j.limits.min, j.limits.max); l.BreakingThreshold = 1f;
             l.ConnectedLimbs.Add(p); p.ConnectedLimbs.Add(l);
-            l.NodeBehaviour.AddConnection(p.NodeBehaviour);
-            l.SkinMaterialHandler.adjacentLimbsList.Add(p.SkinMaterialHandler); p.SkinMaterialHandler.adjacentLimbsList.Add(l.SkinMaterialHandler);
-            l.CirculationBehaviour.Source = p.CirculationBehaviour; p.CirculationBehaviour.PushesToList.Add(l.CirculationBehaviour);
+            l.NodeBehaviour.TestLink(p.NodeBehaviour);
+            l.SkinMaterialHandler.adjacentLimbs = new[] { p.SkinMaterialHandler }; p.SkinMaterialHandler.adjacentLimbs = p.SkinMaterialHandler.adjacentLimbs.Concat(new[] { l.SkinMaterialHandler }).ToArray();
+            l.CirculationBehaviour.Source = p.CirculationBehaviour; p.CirculationBehaviour.PushesTo = p.CirculationBehaviour.PushesTo.Concat(new[] { l.CirculationBehaviour }).ToArray();
         }
         return b;
     }
@@ -49,8 +49,7 @@ public static class RegrowthTests
         LimbBehaviour l = b.L[name]; LimbBehaviour p = b.L[Parent[Array.IndexOf(Names, name)]];
         l.IsDismembered = true; UnityEngine.Object.Destroy(l.Joint); l.Joint = null; l.HasJoint = false;
         l.ConnectedLimbs.Remove(p); p.ConnectedLimbs.Remove(l);
-        l.SkinMaterialHandler.adjacentLimbsList.Remove(p.SkinMaterialHandler); p.SkinMaterialHandler.adjacentLimbsList.Remove(l.SkinMaterialHandler);
-        l.NodeBehaviour.ConnectionsList.Remove(p.NodeBehaviour); p.NodeBehaviour.ConnectionsList.Remove(l.NodeBehaviour);
+        l.NodeBehaviour.TestUnlink(p.NodeBehaviour); // как игра: обнуляется слот узла; PushesTo и adjacentLimbs не трогаются
     }
     // Разрушение так, как это делает PhysicalBehaviour.Disintegrate: объект прячется, он не уничтожается.
     static void Disintegrate(Body b, string name)
@@ -61,10 +60,11 @@ public static class RegrowthTests
         foreach (Renderer r in l.gameObject.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
         l.PhysicalBehaviour.rigidbody.simulated = false; l.gameObject.SetActive(false);
     }
+    static List<LimbBehaviour> Sub(LimbBehaviour r) { var res = new List<LimbBehaviour> { r }; for (int i = 0; i < res.Count; i++) foreach (var c in res[i].ConnectedLimbs) if (!res.Contains(c)) res.Add(c); return res; }
     static void Drag(LimbBehaviour l, Vector2 shift, float turn)
     {
         Vector2 pivot = l.transform.position; Quaternion q = Quaternion.Euler(0, 0, turn);
-        foreach (LimbBehaviour m in new[] { l }.Concat(l.AllConnectedLimbs()))
+        foreach (LimbBehaviour m in Sub(l))
         { Vector2 rel = (Vector2)m.transform.position - pivot; m.transform.position = pivot + shift + (Vector2)(q * rel); m.transform.rotZ += turn; }
     }
 
@@ -92,9 +92,9 @@ public static class RegrowthTests
         Check(l.Joint.useLimits && Near(new Vector2(l.Joint.limits.min, l.Joint.limits.max), new Vector2(-30f * i, 60f), 1e-4f) && Near(l.OriginalJointLimits, new Vector2(-30f * i, 60f), 1e-4f), tag + ": пределы сустава как были");
         Check(Near(l.transform.position, pos[name], 0.02f) && Mathf.Abs(Mathf.DeltaAngle(l.transform.rotZ, rot[name])) < 1f, tag + ": поза относительно родителя как была " + l.transform.position.x + "," + l.transform.position.y);
         Check(l.ConnectedLimbs.Contains(p) && p.ConnectedLimbs.Contains(l) && l.ConnectedLimbs.Count(x => x == p) == 1 && p.ConnectedLimbs.Count(x => x == l) == 1, tag + ": ConnectedLimbs без дублей");
-        Check(l.SkinMaterialHandler.adjacentLimbsList.Contains(p.SkinMaterialHandler) && p.SkinMaterialHandler.adjacentLimbsList.Contains(l.SkinMaterialHandler), tag + ": соседи кожи");
-        Check(l.NodeBehaviour.ConnectionsList.Contains(p.NodeBehaviour) && p.NodeBehaviour.ConnectionsList.Contains(l.NodeBehaviour), tag + ": узлы связаны");
-        Check(l.CirculationBehaviour.Source == p.CirculationBehaviour && p.CirculationBehaviour.PushesToList.Count(x => x == l.CirculationBehaviour) == 1 && !l.CirculationBehaviour.IsDisconnected, tag + ": кровоток восстановлен");
+        Check(l.SkinMaterialHandler.adjacentLimbs.Count(x => x == p.SkinMaterialHandler) == 1 && p.SkinMaterialHandler.adjacentLimbs.Count(x => x == l.SkinMaterialHandler) == 1, tag + ": соседи кожи");
+        Check(l.NodeBehaviour.Connections.Count(x => x == p.NodeBehaviour) == 1 && p.NodeBehaviour.Connections.Count(x => x == l.NodeBehaviour) == 1, tag + ": узлы связаны");
+        Check(l.CirculationBehaviour.Source == p.CirculationBehaviour && p.CirculationBehaviour.PushesTo.Count(x => x == l.CirculationBehaviour) == 1 && !l.CirculationBehaviour.IsDisconnected, tag + ": кровоток восстановлен");
         Check(l.SetupCalls == 1, tag + ": SetupJoint вызван один раз");
     }
 
