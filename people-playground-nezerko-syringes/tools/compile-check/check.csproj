@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType Condition="'$(Run)'=='1'">Exe</OutputType><OutputType Condition="'$(Run)'!='1'">Library</OutputType><StartupObject Condition="'$(Run)'=='1'">Harness</StartupObject><Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems><LangVersion>7.3</LangVersion><TreatWarningsAsErrors>false</TreatWarningsAsErrors></PropertyGroup>
+  <ItemGroup><Compile Include="Stubs.cs" /><Compile Include="$(ModDir)/*.cs" Exclude="$(ModDir)/WeaponRuntime.cs" /><Compile Include="WeaponRuntimeStub.cs" /><Compile Include="Harness.cs" Condition="'$(Run)'=='1'" /><Compile Include="RegrowthTests.cs" Condition="'$(Run)'=='1'" /><Compile Include="WeaponTests.cs" Condition="'$(Run)'=='1'" /><Compile Include="NegativeTest.cs" Condition="'$(Neg)'=='1'" /></ItemGroup>
+</Project>

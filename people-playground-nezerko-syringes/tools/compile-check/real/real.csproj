@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Компиляция мода против НАСТОЯЩИХ библиотек игры. Пути задаются параметрами и НЕ коммитятся:
+       -p:GameDll=/путь/Assembly-CSharp.dll -p:UnityDir=/путь/к/UnityEngine*.dll -p:ModDir=build/NezerkoSyringes360 -->
+  <PropertyGroup><TargetFramework>net48</TargetFramework><OutputType>Library</OutputType><Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems><LangVersion>7.3</LangVersion><NoWarn>CS0618;CS0649;CS0169;CS0414</NoWarn></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="Assembly-CSharp"><HintPath>$(GameDll)</HintPath></Reference>
+    <Reference Include="$(UnityDir)/UnityEngine*.dll" />
+    <Compile Include="$(ModDir)/**/*.cs" />
+    <Compile Include="../NegativeTest.cs" Condition="'$(Neg)'=='1'" />
+  </ItemGroup>
+</Project>

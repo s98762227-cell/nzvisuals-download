@@ -1,0 +1,4 @@
+build/
+tools/compile-check/bin/
+tools/compile-check/obj/
+__pycache__/
