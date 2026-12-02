@@ -23,10 +23,27 @@ The hash was computed from the supplied file. The static analysis was done on th
 - `RejectShadyCode` is a user preference. It is only a flag in the request. The scanner is not in `Assembly-CSharp.dll`; it runs inside `PPGModCompiler.exe`.
 - `TrustCache` is a separate, user-driven trust list. It must not be filled automatically.
 
+## Alternative compile/load paths in this assembly (re-checked)
+
+Searched the 1.28.61 `Assembly-CSharp.dll` (same SHA256 as above) for other ways to compile or load C# code:
+
+- Assembly references: no `Microsoft.CodeAnalysis`/Roslyn, no `Microsoft.CSharp`/CodeDom, no `System.Reflection.Emit`, no Mono.CSharp. The only mod-related references are `ModModels` and `WatsonTcp` (the legacy compiler protocol).
+- No calls to `Assembly.Load`, `Assembly.LoadFrom`, `Assembly.LoadFile` or `AssemblyBuilder`. No plugin or bootstrap discovery.
+- `HappyTypeBinder` (contraption deserialisation) blocks `System.Reflection`, `System.IO`, `Microsoft` and similar namespaces. It is a safety measure, not a loader.
+- The new architecture is `IModLoader` / `IModSource` / `ModLoaderRegistry` with `mod.json`. The only registered loader is `LuaModLoader`, named "Lua (inactive)"; `LuaModInfo` describes Lua modules, not C# scripts. Nothing in this assembly adds other loaders. Other assemblies in `Managed` could call `ModLoaderRegistry.AddLoader`; that is not known.
+- Conclusion for this DLL: **no built-in C# compiler exists**. The only compile path is the legacy `[Obsolete]` request to an external process, and its callers are dead. The absence applies to this DLL only; other `Managed` assemblies were not seen.
+
+## Public evidence on intent (developer posts, Steam news API, app 1118200)
+
+- 2026-09-24 "Incident recap": malware spread through Workshop C# mods. The developer states that the game "relied on internal checks to detect suspicious mods. This system has failed", that C# mods are no longer supported, and that existing mods "will no longer be loaded natively". A Lua layer is planned, extendable later.
+- 2026-10-27 "1.28 - Careful reopening": "the most recent version of the game prevents the loading of mods or any C# code" and "The old modding system has been disabled permanently". It also warns against third-party loaders and older versions.
+- 2026-11-27 update summary: mods are not back yet; the Lua layer is in progress.
+
+Correction of the earlier conclusion: the stubs in 1.28.61 are a deliberate removal by the developer, not a missing external component. The earlier request for `PPGModCompiler.exe` is withdrawn. The supplied macOS archive is not needed. A Windows `PPGModCompiler.exe` would only revive the legacy scanner that the developer says failed.
+
 ## Why no loader was written
 
-1. Restoring the stock chain needs two things: patching the stubs above, and the original `PPGModCompiler.exe`. Without the compiler, the shady-code scan cannot run.
-2. A home-made compiler and scanner would not be equivalent to the original scan. Shipping it would weaken the checks the task requires to keep. It would also mean running arbitrary mod code with a weaker gate.
+Restoring C# loading would re-enable the code path the developer removed for security. The stock scanner cannot be called a working protection (see the incident post), so "keep the stock safety checks" cannot be satisfied by restoring it. A home-made scanner would not be equivalent either. No patcher is shipped. The decision is the project owner's; see below.
 
 ## Supplied compiler archive (`PPGModCompiler.rar`)
 
@@ -51,6 +68,10 @@ Findings:
 
 Everything about runtime behaviour. The game was not run, and the compiler was not run.
 
-## Needed to continue
+## Open question
 
-The Windows `ppgModCompiler` folder from the same game distribution as 1.28.61a: `PPGModCompiler.exe` and all files next to it. Please send it as a zip, with the SHA256 of `PPGModCompiler.exe` if available. With it, the next steps are a static check of the Windows build against the 1.28.61 protocol, then a hash-checked local installer for the stubs with backup and rollback.
+Whether any other `Managed` assembly adds a loader. One command lists the assembly names:
+
+```powershell
+Get-ChildItem 'D:\People Playground v1.28.61a\People Playground_Data\Managed' -Filter *.dll | Select-Object Name,Length | Format-Table -AutoSize
+```
