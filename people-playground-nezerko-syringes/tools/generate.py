@@ -11,7 +11,7 @@ import effects_spec as spec
 
 MOD_NAME = "Nezerko's 360 Syringes"
 FOLDER = "NezerkoSyringes360"
-VERSION = "1.5.1"
+VERSION = "1.5.2"
 N = 180
 MOD_DIR = os.path.join(ROOT, "build", FOLDER)
 
@@ -232,7 +232,7 @@ def main():
     write(os.path.join(MOD_DIR, "thumbnail.png"), png_bytes(512, 512, render(512, cover_with_grid(), ss=1)))
     mod = {"Name": MOD_NAME, "Author": "nezerko",
            "Description": "360 шприцов: 180 временных (категория Nezerko Syringes) и 180 постоянных вариантов без таймера (категория Nezerko Permanent): лечение, регенерация, баффы силы и стойкости.",
-           "ModVersion": VERSION, "GameVersion": "1.28.54", "ThumbnailPath": "thumbnail.png",
+           "ModVersion": VERSION, "GameVersion": "1.28.61", "ThumbnailPath": "thumbnail.png",
            "EntryPoint": "Mod.Mod", "Tags": [], "Scripts": ["Core.cs", "Regrowth.cs", "WeaponCore.cs", "WeaponCatalog.cs", "WeaponRuntime.cs", "Catalog.Generated.cs"],
            "Active": True, "UGCIdentity": None, "CreatorUGCIdentity": None, "AssemblyName": None}
     write(os.path.join(MOD_DIR, "mod.json"), (json.dumps(mod, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))

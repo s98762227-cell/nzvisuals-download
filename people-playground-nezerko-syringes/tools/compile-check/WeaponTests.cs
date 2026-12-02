@@ -203,6 +203,10 @@ public static class WeaponTests
         Check(ModAPI.Registered.All(m => m.OriginalItem.Prefab != null && Resources.All.Contains(m.OriginalItem)), "исходные предметы остались прежними (вариант ссылается на оригинал)");
         GameObject spawned = new GameObject(); ModAPI.Registered[2].AfterSpawn(spawned);
         Check(NezerkoWeapon.Attached.Count == 1 && NezerkoWeapon.Attached[0].Value == WeaponKind.Melee && NezerkoWeapon.Attached[0].Key == spawned, "AfterSpawn прикрепляет компонент нужного типа");
+        NezerkoWeapon.Attached.Clear();
+        GameObject viaEvent = new GameObject(); ModAPI.RaiseItemSpawned(new UserSpawnEventArgs(viaEvent, new SpawnableAsset { name = ModAPI.Registered[2].NameOverride }));
+        ModAPI.Registered[2].AfterSpawn(viaEvent);
+        Check(NezerkoWeapon.Attached.Count == 1 && NezerkoWeapon.Attached[0].Key == viaEvent, "оружие прикрепляется по событию OnItemSpawned (игра не зовёт AfterSpawn) ровно один раз");
         // нет категории Melee: холодным считается любой острый предмет с компонентами
         Resources.All.Clear(); ModAPI.Registered.Clear();
         Resources.All.AddRange(new SpawnableAsset[] { Asset("Knife", sword, "Misc."), Asset("Spear", nail, "Misc.") });

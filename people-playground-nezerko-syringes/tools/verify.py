@@ -8,7 +8,7 @@ z = zipfile.ZipFile(zp); assert z.testzip() is None
 names = z.namelist(); F = "NezerkoSyringes360/"
 assert all(n.startswith(F) for n in names)
 mod = json.loads(z.read(F + "mod.json").decode("utf-8"))
-assert mod["Author"] == "nezerko" and mod["EntryPoint"] == "Mod.Mod" and mod["GameVersion"].startswith("1.28.54")
+assert mod["Author"] == "nezerko" and mod["EntryPoint"] == "Mod.Mod" and mod["GameVersion"].startswith("1.28.61")
 for s in mod["Scripts"] + [mod["ThumbnailPath"]]: assert F + s in names, s
 cat = z.read(F + "Catalog.Generated.cs").decode("utf-8")
 n_fx = cat.count("list.Add(new Fx"); ids = re.findall(r'LiquidId = "(NEZERKO \d{3})"', cat)

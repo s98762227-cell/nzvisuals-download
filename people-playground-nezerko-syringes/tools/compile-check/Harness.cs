@@ -55,6 +55,34 @@ public static class Harness
             Check(f.destroyed, "NezerkoFill удаляется после заполнения (нет утечки)");
         }
 
+        // --- РЕГРЕССИЯ «шприцы пусты»: в сборке 1.28.61 игра НЕ вызывает AfterSpawn, а только событие OnItemSpawned ---
+        Check(ModAPI.ItemSpawnedSubscribers == 1, "ровно одна подписка на OnItemSpawned: " + ModAPI.ItemSpawnedSubscribers);
+        Mod.SpawnHooks.Hook("x", g => { }); Check(ModAPI.ItemSpawnedSubscribers == 1, "повторный Hook не плодит подписки");
+        for (int i = 0; i < ModAPI.Registered.Count; i++)
+        {
+            GameObject go = new GameObject(); SyringeBehaviour sy = go.AddComponent<SyringeBehaviour>();
+            ModAPI.RaiseItemSpawned(new UserSpawnEventArgs(go, new SpawnableAsset { name = ModAPI.Registered[i].NameOverride }));   // AfterSpawn НЕ вызываем
+            NezerkoFill f = go.GetComponent<NezerkoFill>(); Check(f != null, "по событию добавлен NezerkoFill #" + i);
+            start.Invoke(f, null); fixedUpdate.Invoke(f, null);
+            Check(sy.TotalLiquidAmount > 0f && sy.TotalLiquidAmount == sy.Limits.y, "шприц #" + i + " создан с НЕНУЛЕВОЙ жидкостью: " + sy.TotalLiquidAmount);
+            Check(sy.Added.Count == 1 && ReferenceEquals(sy.Added[0], Liquid.GetLiquid(ModAPI.LiquidIds[i])), "шприц #" + i + " (событие) содержит свою жидкость");
+            // обе ветки в одной сборке игры: действие не выполняется дважды
+            ModAPI.Registered[i].AfterSpawn(go); ModAPI.RaiseItemSpawned(new UserSpawnEventArgs(go, new SpawnableAsset { name = ModAPI.Registered[i].NameOverride }));
+            Check(go.Components.OfType<NezerkoFill>().Count() == 1, "действие хука на одном предмете выполняется один раз #" + i);
+        }
+        {   // порядок: жидкость ещё не зарегистрирована в момент FixedUpdate -> шприц не считается заполненным, заполняется позже
+            GameObject go = new GameObject(); SyringeBehaviour sy = go.AddComponent<SyringeBehaviour>();
+            NezerkoFill f = go.AddComponent<NezerkoFill>(); f.LiquidId = "NEZERKO LATE"; start.Invoke(f, null); fixedUpdate.Invoke(f, null);
+            Check(sy.TotalLiquidAmount == 0f && !f.destroyed, "без зарегистрированной жидкости шприц остаётся пустым, но компонент ждёт");
+            Liquid.Registry["NEZERKO LATE"] = Liquid.GetLiquid(ModAPI.LiquidIds[0]); fixedUpdate.Invoke(f, null);
+            Check(sy.TotalLiquidAmount == sy.Limits.y && f.destroyed, "после регистрации жидкости шприц заполнен");
+        }
+        {   // имя, не принадлежащее моду, игнорируется
+            GameObject go = new GameObject(); go.AddComponent<SyringeBehaviour>();
+            ModAPI.RaiseItemSpawned(new UserSpawnEventArgs(go, new SpawnableAsset { name = "Чужой предмет" }));
+            Check(go.GetComponent<NezerkoFill>() == null && go.GetComponent<SpawnMark>() == null, "чужие предметы не затрагиваются");
+        }
+
         // --- постоянные эффекты ---
         Fx strong = Mod.Catalog.All.First(x => x.Name == "Сила V"); string pid = "NEZERKO PERM " + (Mod.Catalog.All.IndexOf(strong) + 1).ToString("000");
         string tid = strong.LiquidId;

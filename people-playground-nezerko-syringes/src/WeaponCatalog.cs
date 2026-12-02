@@ -103,7 +103,7 @@ namespace Mod
                     NameToOrderByOverride = "nezerkow" + a.name,
                     DescriptionOverride = DescriptionFor(kind, a.name),
                     CategoryOverride = category,
-                    AfterSpawn = (Instance) => { NezerkoWeapon.Attach(Instance, kind); }
+                    AfterSpawn = SpawnHooks.Hook(NamePrefix + a.name + NameSuffix, (Instance) => { NezerkoWeapon.Attach(Instance, kind); })
                 });
                 count++;
             }

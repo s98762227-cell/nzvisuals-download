@@ -121,15 +121,21 @@ public class LimbBehaviour : UnityEngine.MonoBehaviour {
 public class PersonBehaviour : UnityEngine.MonoBehaviour { public List<LimbBehaviour> LimbsList = new List<LimbBehaviour>(); public LimbBehaviour[] Limbs { get { return LimbsList.ToArray(); } }
     public static PersonBehaviour Make(int n) { var go = new UnityEngine.GameObject(); var p = go.AddComponent<PersonBehaviour>(); for (int i = 0; i < n; i++) { var lg = new UnityEngine.GameObject(); go.AddChild(lg); p.LimbsList.Add(LimbBehaviour.Make(p, i % 2 == 0 ? "UpperArm" : "UpperLeg", lg)); } return p; } public float ShockLevel, PainLevel, AdrenalineLevel; }
 public class BloodContainer { }
-public abstract class Liquid { public UnityEngine.Color Color; public static Dictionary<string, Liquid> Registry = new Dictionary<string, Liquid>(); public static string GetIdentity(Liquid l) { foreach (var kv in Registry) if (kv.Value == l) return kv.Key; return null; } public static Liquid GetLiquid(string id) { Liquid l; return Registry.TryGetValue(id, out l) ? l : null; }
+public abstract class Liquid { public UnityEngine.Color Color; public static Dictionary<string, Liquid> Registry = new Dictionary<string, Liquid>(); public static string GetIdentity(Liquid l) { foreach (var kv in Registry) if (kv.Value == l) return kv.Key; return null; } public static bool HasID(string id) { return id != null && Registry.ContainsKey(id); } public static Liquid GetLiquid(string id) { Liquid l; return Registry.TryGetValue(id, out l) ? l : null; }
     public abstract void OnEnterLimb(LimbBehaviour limb); public abstract void OnUpdate(BloodContainer c); public abstract void OnEnterContainer(BloodContainer c); public abstract void OnExitContainer(BloodContainer c); }
-public class SyringeBehaviour : UnityEngine.MonoBehaviour { public UnityEngine.Vector2 Limits = new UnityEngine.Vector2(0, 5); public List<Liquid> Added = new List<Liquid>(); public void AddLiquid(Liquid l, float a) { Added.Add(l); } }
+public class SyringeBehaviour : UnityEngine.MonoBehaviour { public UnityEngine.Vector2 Limits = new UnityEngine.Vector2(0, 5); public List<Liquid> Added = new List<Liquid>(); public float TotalLiquidAmount;
+    // как в игре: количество зажимается пределом Limits.y, возвращается реально добавленное
+    public float AddLiquid(Liquid l, float a) { float add = Math.Min(Limits.y, TotalLiquidAmount + a) - TotalLiquidAmount; if (add <= 0f) return 0f; TotalLiquidAmount += add; Added.Add(l); return add; } }
 public class Category : UnityEngine.ScriptableObject { public string Description; public UnityEngine.Sprite Icon; }
 public class Catalog { public Category[] Categories; }
 public class CatalogBehaviour : UnityEngine.MonoBehaviour { public Catalog Catalog = new Catalog { Categories = new Category[] { new Category { name = "Chemistry" } } }; public static CatalogBehaviour Inst = new CatalogBehaviour(); }
 public class SpawnableModification { public SpawnableAsset OriginalItem; public string NameOverride, NameToOrderByOverride, DescriptionOverride; public Category CategoryOverride;
     public UnityEngine.Sprite ThumbnailOverride; public Action<UnityEngine.GameObject> AfterSpawn; }
+public class UserSpawnEventArgs : EventArgs { public readonly UnityEngine.GameObject Instance; public readonly SpawnableAsset SpawnableAsset; public UserSpawnEventArgs(UnityEngine.GameObject i, SpawnableAsset a) { Instance = i; SpawnableAsset = a; } }
 public static class ModAPI {
+    public static event EventHandler<UserSpawnEventArgs> OnItemSpawned;
+    public static void RaiseItemSpawned(UserSpawnEventArgs e) { if (OnItemSpawned != null) OnItemSpawned(null, e); }
+    public static int ItemSpawnedSubscribers { get { return OnItemSpawned == null ? 0 : OnItemSpawned.GetInvocationList().Length; } }
     public static List<SpawnableModification> Registered = new List<SpawnableModification>(); public static List<string> LiquidIds = new List<string>();
     public static SpawnableAsset FindSpawnable(string s) => new SpawnableAsset();
     public static Category FindCategory(string s) { foreach (Category c in CatalogBehaviour.Inst.Catalog.Categories) if (c.name == s) return c; return null; }

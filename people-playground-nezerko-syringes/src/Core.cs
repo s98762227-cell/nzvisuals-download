@@ -64,13 +64,46 @@ namespace Mod
                     DescriptionOverride = fx.Description + " (автор: nezerko)",
                     CategoryOverride = category,
                     ThumbnailOverride = ModAPI.LoadSprite("img/" + iconPrefix + number + ".png"),
-                    AfterSpawn = (Instance) =>
+                    AfterSpawn = SpawnHooks.Hook("#" + prefix + number + " " + fx.Name, (Instance) =>
                     {
                         NezerkoFill fill = Instance.AddComponent<NezerkoFill>();
                         fill.LiquidId = liquidId;
-                    }
+                    })
                 });
             }
+        }
+    }
+
+    // В сборке игры 1.28.61 делегат SpawnableModification.AfterSpawn сохраняется в каталоге, но нигде не вызывается
+    // (проверено по присланной DLL), поэтому шприцы появлялись пустыми. Хук работает по обоим путям: если игра
+    // вызывает AfterSpawn - действие выполняется там; иначе - по событию ModAPI.OnItemSpawned, которое игра вызывает
+    // при каждом создании предмета пользователем. Метка SpawnMark не даёт выполнить действие дважды на одном предмете.
+    public class SpawnMark : MonoBehaviour { }
+
+    public static class SpawnHooks
+    {
+        private static readonly Dictionary<string, Action<GameObject>> byName = new Dictionary<string, Action<GameObject>>();
+
+        public static Action<GameObject> Hook(string spawnableName, Action<GameObject> action)
+        {
+            byName[spawnableName] = action;
+            ModAPI.OnItemSpawned -= OnItemSpawned;   // повторный Main не плодит подписки
+            ModAPI.OnItemSpawned += OnItemSpawned;
+            return (go) => RunOnce(go, action);
+        }
+
+        private static void RunOnce(GameObject go, Action<GameObject> action)
+        {
+            if (go == null || go.GetComponent<SpawnMark>() != null) return;
+            go.AddComponent<SpawnMark>();
+            action(go);
+        }
+
+        private static void OnItemSpawned(object sender, UserSpawnEventArgs e)
+        {
+            if (e == null || e.Instance == null || e.SpawnableAsset == null) return;
+            Action<GameObject> action;
+            if (byName.TryGetValue(e.SpawnableAsset.name, out action)) RunOnce(e.Instance, action);
         }
     }
 
@@ -180,9 +213,11 @@ namespace Mod
         private void FixedUpdate()
         {
             if (filled || syringe == null) return;
+            if (!Liquid.HasID(LiquidId)) return;   // жидкость ещё не зарегистрирована: повторим в следующем кадре, без спама в лог
             Liquid liquid = Liquid.GetLiquid(LiquidId);
             if (liquid == null) return;
-            syringe.AddLiquid(liquid, syringe.Limits.y);
+            float added = syringe.AddLiquid(liquid, syringe.Limits.y);
+            if (added <= 0f && syringe.TotalLiquidAmount <= 0f) return;   // ничего не добавилось: не считаем шприц заполненным
             filled = true;
             Destroy(this);
         }
