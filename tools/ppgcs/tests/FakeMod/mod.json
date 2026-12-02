@@ -1,0 +1,1 @@
+{ "Name": "Fake Mod", "Author": "tester", "ModVersion": "1.0", "GameVersion": "1.28.61", "EntryPoint": "Mod.Mod", "Scripts": ["Core.cs"] }

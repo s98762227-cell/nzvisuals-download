@@ -39,11 +39,30 @@ Searched the 1.28.61 `Assembly-CSharp.dll` (same SHA256 as above) for other ways
 - 2026-10-27 "1.28 - Careful reopening": "the most recent version of the game prevents the loading of mods or any C# code" and "The old modding system has been disabled permanently". It also warns against third-party loaders and older versions.
 - 2026-11-27 update summary: mods are not back yet; the Lua layer is in progress.
 
-Correction of the earlier conclusion: the stubs in 1.28.61 are a deliberate removal by the developer, not a missing external component. The earlier request for `PPGModCompiler.exe` is withdrawn. The supplied macOS archive is not needed. A Windows `PPGModCompiler.exe` would only revive the legacy scanner that the developer says failed.
+Correction of the earlier conclusion: the stubs in 1.28.61 are a deliberate removal by the developer, not a missing external component. The earlier request for `PPGModCompiler.exe` was withdrawn. The supplied macOS archive is not used. A Windows `PPGModCompiler.exe` would only revive the legacy scanner that the developer says failed.
 
-## Why no loader was written
+## Decision: local opt-in loader (experimental)
 
-Restoring C# loading would re-enable the code path the developer removed for security. The stock scanner cannot be called a working protection (see the incident post), so "keep the stock safety checks" cannot be satisfied by restoring it. A home-made scanner would not be equivalent either. No patcher is shipped. The decision is the project owner's; see below.
+The project owner explicitly allowed re-enabling C# mods locally, while keeping licence, DRM, anti-cheat, Steam/Workshop restrictions and all other checks. The stock scanner/compiler cannot be restored (the developer calls it failed, and the compiler component is not available in a usable form), so a new, separate chain was built. It is **not equivalent** to the original protection. See `tools/ppgcs/` and `tools/ppgcs/docs/README-WINDOWS.ru.md`.
+
+Findings that shaped the design (all from the supplied 1.28.61 DLL):
+
+- The legacy hooks (`ModificationManager.Invoke`, `InvokeMain`, `ModLoader.Compile/LoadModAt`) have no callers, and nothing consumes `ModificationManager.Modifications`. Calling a mod's `Main()` alone would not add any item. The new catalog code does have a private `CatalogBehaviour.ApplyModification(SpawnableModification, IModInfo, SpawnableAsset)` with no caller.
+- Chosen hook: end of `CatalogBehaviour.Populate()`. There the loader runs `OnLoad`/`Main` and feeds the registered modifications to `ApplyModification`.
+- The assembly contains an MD5 self-check class (`Managed\tcmdh`, no callers inside this assembly). It is neither bypassed nor modified; whether the game acts on it is unverified.
+- The loader never uses `TrustCache`/`RejectShadyCode`. Trust is a separate explicit local approval bound to SHA256 of the sources and of the compiled DLL.
+
+## Verified without the game (private copy of the DLL, automated tests)
+
+- Exact SHA256, required members/signatures and an IL fingerprint of `Populate` are checked before any write; anything else is refused.
+- Patch applied to a private copy: the only method whose IL changed is `Populate` (one call appended); install twice is a no-op; rollback is byte-identical.
+- Crash injection at every install stage leaves the original DLL and no temp files; corrupt/conflicting backups are never overwritten.
+- Chain on a stand-in game assembly (own test code): discover `mod.json` -> Roslyn compile -> scan -> explicit approval -> load -> `OnLoad` once -> `Main` per population -> modification applied -> `AfterSpawn` with valid metadata. Tampered DLL, edited sources, missing approval, `DISABLED`, revoked approval, corrupt approval file and a throwing mod all fail closed.
+
+## Not verified
+
+- Running inside the real game (Unity Mono), on Windows, with the real `tcmdh` check, Unity references, or the Nezerko mod (it targets 1.28.54 and was not compiled against 1.28.61).
+- The Windows executable was cross-built and not run on Windows.
 
 ## Supplied compiler archive (`PPGModCompiler.rar`)
 
@@ -67,11 +86,3 @@ Findings:
 ## Still not verified
 
 Everything about runtime behaviour. The game was not run, and the compiler was not run.
-
-## Open question
-
-Whether any other `Managed` assembly adds a loader. One command lists the assembly names:
-
-```powershell
-Get-ChildItem 'D:\People Playground v1.28.61a\People Playground_Data\Managed' -Filter *.dll | Select-Object Name,Length | Format-Table -AutoSize
-```

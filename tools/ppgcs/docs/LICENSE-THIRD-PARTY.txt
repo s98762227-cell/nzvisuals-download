@@ -1,0 +1,8 @@
+This package contains, besides the ppgcs tool itself, the following open-source components (all MIT licensed):
+
+- .NET runtime and libraries (Microsoft) — https://github.com/dotnet/runtime — MIT
+- Roslyn / Microsoft.CodeAnalysis (Microsoft) — https://github.com/dotnet/roslyn — MIT
+- Mono.Cecil (Jb Evain) — https://github.com/jbevain/cecil — MIT
+
+It contains NO People Playground files, no game DLLs, and no compiler from the game.
+Full license texts: see the repositories above or the NuGet packages (Microsoft.CodeAnalysis.CSharp, Mono.Cecil).

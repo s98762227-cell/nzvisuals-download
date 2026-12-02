@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <AssemblyName>ppgcs</AssemblyName>
+    <RootNamespace>PpgCs.Tool</RootNamespace>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Mono.Cecil" Version="0.11.6" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.9.2" />
+    <ProjectReference Include="..\PpgCs.Loader\PpgCs.Loader.csproj" ReferenceOutputAssembly="false" />
+    <None Include="..\PpgCs.Loader\bin\$(Configuration)\netstandard2.0\PpgCs.Loader.dll" Link="PpgCs.Loader.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+    <Compile Include="..\Shared\*.cs" Link="Shared\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <Target Name="CopyLoaderToPublish" AfterTargets="Publish">
+    <Copy SourceFiles="..\PpgCs.Loader\bin\$(Configuration)\netstandard2.0\PpgCs.Loader.dll" DestinationFolder="$(PublishDir)" />
+  </Target>
+</Project>
