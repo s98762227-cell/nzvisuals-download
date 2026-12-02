@@ -28,12 +28,29 @@ The hash was computed from the supplied file. The static analysis was done on th
 1. Restoring the stock chain needs two things: patching the stubs above, and the original `PPGModCompiler.exe`. Without the compiler, the shady-code scan cannot run.
 2. A home-made compiler and scanner would not be equivalent to the original scan. Shipping it would weaken the checks the task requires to keep. It would also mean running arbitrary mod code with a weaker gate.
 
+## Supplied compiler archive (`PPGModCompiler.rar`)
+
+Treated as untrusted. Listed and extracted with path-traversal protection into an empty directory. Nothing from it was executed. Only the archive's own SHA256 and static strings/metadata were examined.
+
+| Item | Value |
+| --- | --- |
+| Archive size / SHA256 | 26127340 bytes / `c0ef398c07484b7459585fc88a4a57638ac466cfba5b15c47f58b0d56ab79ad3` |
+| `PPGModCompiler/PPGModCompiler` | Mach-O x86_64 (**macOS**) .NET single-file bundle, 70517584 bytes, dated 2023-09-27, SHA256 `5f4b2684980391b3672df512ea83626e410a591375bf3cf871056b32bc601b05` |
+| Other files | `PPGModCompiler.pdb` and seven macOS `.dylib` runtime libraries (dated 2022-04-14); no Windows files |
+| Dependencies seen in the bundle manifest | `ModModels` 1.0.0.0, `WatsonTcp` 5.1.7, Roslyn (`Microsoft.CodeAnalysis`) |
+
+Findings:
+
+- The identifiers `RejectShadyCode`, `ModCompileInstructions` and `CompilerReply` are present, and the transport (WatsonTcp) matches the game's `ModCompilerSockets`. So it is the same family of compiler.
+- It is a macOS build. The game on Windows starts `ppgModCompiler\PPGModCompiler.exe` (plus `config.json`). This archive has no such file and cannot be used on Windows.
+- Provenance is not verified. A 2023 build is not shown to speak the protocol of game 1.28.61; this was not tested.
+- The scanner rules themselves were not reviewed, so nothing here supports equivalence claims about them.
+- Repackaging the managed code out of the macOS bundle into a Windows `.exe` was not done. It would be an unverified modification of a third-party component and would not be a verified original.
+
+## Still not verified
+
+Everything about runtime behaviour. The game was not run, and the compiler was not run.
+
 ## Needed to continue
 
-Whether `ppgModCompiler\PPGModCompiler.exe` exists in the 1.28.61a folder. If it exists, its SHA256 is also needed. Command (PowerShell):
-
-```powershell
-Get-ChildItem -Recurse -Filter 'PPGModCompiler*' 'D:\People Playground v1.28.61a' | Get-FileHash | Format-List Path,Hash
-```
-
-If nothing is found, the original compiler must come from a legitimate source (the game's own distribution). Only then can a hash-checked local installer with backup and rollback be built.
+The Windows `ppgModCompiler` folder from the same game distribution as 1.28.61a: `PPGModCompiler.exe` and all files next to it. Please send it as a zip, with the SHA256 of `PPGModCompiler.exe` if available. With it, the next steps are a static check of the Windows build against the 1.28.61 protocol, then a hash-checked local installer for the stubs with backup and rollback.
